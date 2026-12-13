@@ -257,6 +257,37 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= .github/workflows/*.yml
+      - name: Prepare secret policy regression fixture
+        run: |
+          mkdir -p "$RUNNER_TEMP/secret-policy"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://raw.githubusercontent.com/chef/chef-zero/v15.0.11/lib/chef_zero.rb \
+            -o "$RUNNER_TEMP/secret-policy/chef_zero.rb"
+          openssl genrsa 2048 >> "$RUNNER_TEMP/secret-policy/chef_zero.rb"
+      - name: Scan known example and unknown key in the same file
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: fs
+          scan-ref: ${{ runner.temp }}/secret-policy
+          scanners: secret
+          format: json
+          output: ${{ runner.temp }}/secret-policy.json
+          exit-code: "0"
+        env:
+          TRIVY_SECRET_CONFIG: ${{ github.workspace }}/trivy-secret.yaml
+      - name: Require detection of the unknown key
+        env:
+          SECRET_RESULT: ${{ runner.temp }}/secret-policy.json
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads(Path(os.environ['SECRET_RESULT']).read_text())
+          secrets = [(r['Target'], s['RuleID']) for r in report.get('Results', []) for s in r.get('Secrets', [])]
+          if len(secrets) != 1 or secrets[0][1] != 'private-key' or not secrets[0][0].endswith('chef_zero.rb'):
+              raise SystemExit('Known public key must be ignored and the new key in the same file must be detected')
+          print('Secret policy rejects an unknown key in the same vendor file.')
+          PY
 
   image-inventory:
     runs-on: ubuntu-latest

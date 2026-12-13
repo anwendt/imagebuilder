@@ -107,6 +107,34 @@ signature check or chart check leaves the release draft unpublished. GitHub
 Actions' normal workflow failure notifications and job summaries show the cause.
 There is no automatic dismissal or scanner suppression.
 
+### Reviewed upstream example keys
+
+The image secret scanner also scans bundled vendor source. Cinc 18.1.0 includes
+seven public example/dummy keys, reported at twelve locations in Chef 18.1.0
+and Chef Zero 15.0.11. `trivy-secret.yaml` recognizes a specific 64-character
+key-material fragment for each known public key. It excludes no paths or scanner
+rules: an unknown key in the same file still fails the scan. These are manually
+reviewed false positives, not product credentials or vulnerability exceptions.
+
+The sources are Chef's [EC resource documentation example](https://github.com/chef/chef/blob/v18.1.0/lib/chef/resource/openssl_ec_public_key.rb),
+[SSL fixtures](https://github.com/chef/chef/tree/v18.1.0/spec/data/ssl),
+[client specs](https://github.com/chef/chef/tree/v18.1.0/spec/integration/client),
+[server API specs](https://github.com/chef/chef/blob/v18.1.0/spec/unit/server_api_spec.rb),
+Chef Zero's [dummy constants](https://github.com/chef/chef-zero/blob/v15.0.11/lib/chef_zero.rb)
+and [spec fixtures](https://github.com/chef/chef-zero/tree/v15.0.11/spec/support).
+Chef Zero explicitly provides an in-memory service without authentication; these
+constants are not private credentials for an authenticated product service.
+New vendor key material requires a new review; it is never automatically added.
+
+Salt 3008.6 also embeds a deliberately shortened RSA example in the
+[`file.managed` documentation](https://github.com/saltstack/salt/blob/v3008.6/salt/states/file.py)
+and its compiled Python docstring. A specific key-material fragment recognizes
+that incomplete public example too; the module and its bytecode remain scanned.
+CI checks the exception policy with an existing public key plus a newly generated
+private key in the same file: exactly the new key must still be detected.
+
+### Resuming a release
+
 After fixing the cause, dispatch `automatic-release.yml` on main. A draft for
 the same checked commit is resumed: successful child workflows are retained,
 failed child workflows are dispatched again, and existing tags never move.
