@@ -14,10 +14,10 @@
 # ---------------------------------------------------------------------------
 # Stage 1 — Builder
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS builder
 
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+ARG TARGETOS
+ARG TARGETARCH
 
 # Install ca-certificates so TLS works when fetching modules.
 RUN apk add --no-cache ca-certificates git
@@ -45,12 +45,12 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 # ---------------------------------------------------------------------------
 # Stage 2 — Runtime (distroless nonroot)
 # ---------------------------------------------------------------------------
-# gcr.io/distroless/static-debian12:nonroot provides:
+# gcr.io/distroless/static-debian13:nonroot provides:
 #   - ca-certificates (HTTPS to Kubernetes API server)
 #   - tzdata
 #   - no shell, no package manager, no libc  (AS-056)
 #   - USER=nonroot (UID 65532)               (AS-057, AS-059)
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:a9329520abc449e3b14d5bc3a6ffae065bdde0f02667fa10880c49b35c109fd1
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 
 # Copy the compiled binary from the builder stage.
 COPY --from=builder /workspace/manager /manager
