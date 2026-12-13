@@ -3,7 +3,7 @@
 # The builder runs as a Kubernetes Job main container and writes only to the
 # mounted /workspace volume. It does not need Kubernetes API credentials.
 
-FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS builder
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS builder
 
 ARG TARGETOS
 ARG TARGETARCH
