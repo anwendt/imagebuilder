@@ -1,5 +1,4 @@
 name: Core Images Release
-
 on:
   workflow_dispatch:
     inputs:
@@ -8,225 +7,164 @@ on:
         required: true
         default: dev
   push:
-    tags:
-      - "v*"
-
-env:
-  REGISTRY: ghcr.io
-  OPERATOR_IMAGE: ${{ github.repository_owner }}/imagebuilder-operator
-  BUILDER_IMAGE: ${{ github.repository_owner }}/imagebuilder-builder
-  UPLOADER_IMAGE: ${{ github.repository_owner }}/imagebuilder-uploader
-  HELM_CHART_REGISTRY: oci://ghcr.io/${{ github.repository_owner }}/charts
-  PROVISIONER_ANSIBLE_IMAGE: ${{ github.repository_owner }}/imagebuilder-provisioner-ansible
-  PROVISIONER_CHEF_IMAGE: ${{ github.repository_owner }}/imagebuilder-provisioner-chef
-  PROVISIONER_CUSTOM_IMAGE: ${{ github.repository_owner }}/imagebuilder-provisioner-custom
-  PROVISIONER_PUPPET_IMAGE: ${{ github.repository_owner }}/imagebuilder-provisioner-puppet
-  PROVISIONER_SALTSTACK_IMAGE: ${{ github.repository_owner }}/imagebuilder-provisioner-saltstack
-
+    tags: ["v*"]
 permissions:
   contents: read
-  packages: write
-  id-token: write
-
+concurrency:
+  group: core-release-${{ github.ref }}-${{ inputs.image_tag || github.ref_name }}
+  cancel-in-progress: false
+env:
+  REGISTRY: ghcr.io
+  HELM_CHART_REGISTRY: oci://ghcr.io/${{ github.repository_owner }}/charts
 jobs:
-  publish:
-    name: Build, Push, Sign
+  inventory:
     runs-on: ubuntu-latest
-    environment: release
-    timeout-minutes: 180
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.images.outputs.matrix }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+      - id: images
+        run: echo "matrix=$(jq -c '{include:[.[]|select(.group=="core")]}' hack/images.json)" >> "$GITHUB_OUTPUT"
 
+  publish:
+    name: Build, Scan, Push, Sign / ${{ matrix.name }}
+    needs: inventory
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.inventory.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
       - name: Resolve tag
         id: meta
-        shell: bash
         env:
-          INPUT_IMAGE_TAG: ${{ github.event.inputs.image_tag }}
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            tag="${GITHUB_REF_NAME}"
-          else
-            tag="${INPUT_IMAGE_TAG}"
-          fi
-          if [[ ! "${tag}" =~ ^v?[0-9]+(\.[0-9]+){1,2}([-+][0-9A-Za-z.-]+)?$ && "${tag}" != "dev" ]]; then
-            echo "invalid image tag: ${tag}" >&2
-            exit 1
-          fi
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; else tag="$INPUT_IMAGE_TAG"; fi
+          if [[ ! "$tag" =~ ^v?[0-9]+(\.[0-9]+){1,2}([-+][0-9A-Za-z.-]+)?$ && "$tag" != dev ]]; then exit 1; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "chart_version=${tag#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
-
-      - name: Login to GHCR
-        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+      - uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-
-      - name: Set up Helm
-        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
-
-      - name: Login Helm to GHCR
+      - name: Build and push candidate
+        id: build
+        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          build-args: ${{ matrix.build_args || '' }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-${{ matrix.name }}:${{ steps.meta.outputs.tag }}
+          provenance: true
+          sbom: true
+          no-cache-filters: runtime
+          cache-from: type=gha,scope=release-${{ matrix.name }}
+          cache-to: type=gha,scope=release-${{ matrix.name }},mode=max
+      - name: Scan AMD64 image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          echo "${GITHUB_TOKEN}" | helm registry login ${{ env.REGISTRY }} --username "${{ github.actor }}" --password-stdin
-
-      - name: Build and push operator image
-        id: operator
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
+          TRIVY_PLATFORM: linux/amd64
         with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.OPERATOR_IMAGE }}:${{ steps.meta.outputs.tag }}
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push builder image
-        id: builder
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
+          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-${{ matrix.name }}@${{ steps.build.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Scan ARM64 image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        env:
+          TRIVY_PLATFORM: linux/arm64
         with:
-          context: .
-          file: Dockerfile.builder
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.BUILDER_IMAGE }}:${{ steps.meta.outputs.tag }}
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push uploader image
-        id: uploader
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
+          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-${{ matrix.name }}@${{ steps.build.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: sigstore/cosign-installer@cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003
         with:
-          context: .
-          file: Dockerfile.uploader
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.UPLOADER_IMAGE }}:${{ steps.meta.outputs.tag }}
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push Ansible provisioner image
-        id: provisioner_ansible
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provisioner
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.PROVISIONER_ANSIBLE_IMAGE }}:${{ steps.meta.outputs.tag }}
-          build-args: PROVISIONER_TYPE=ansible
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push Chef provisioner image
-        id: provisioner_chef
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provisioner
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.PROVISIONER_CHEF_IMAGE }}:${{ steps.meta.outputs.tag }}
-          build-args: PROVISIONER_TYPE=chef
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push Puppet provisioner image
-        id: provisioner_puppet
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provisioner
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.PROVISIONER_PUPPET_IMAGE }}:${{ steps.meta.outputs.tag }}
-          build-args: PROVISIONER_TYPE=puppet
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push Custom provisioner image
-        id: provisioner_custom
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provisioner
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.PROVISIONER_CUSTOM_IMAGE }}:${{ steps.meta.outputs.tag }}
-          build-args: PROVISIONER_TYPE=custom
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and push SaltStack provisioner image
-        id: provisioner_saltstack
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provisioner
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ env.REGISTRY }}/${{ env.PROVISIONER_SALTSTACK_IMAGE }}:${{ steps.meta.outputs.tag }}
-          build-args: PROVISIONER_TYPE=saltstack
-          provenance: true
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Install cosign
-        uses: sigstore/cosign-installer@cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003
-        with:
-          # Kyverno 1.16 still discovers signatures through the classic
-          # sha256-<digest>.sig tag. Cosign 3 defaults to OCI referrers, which
-          # makes a valid signature invisible to that admission controller.
+          # Preserve classic signatures required by Kyverno 1.16.
           cosign-release: v2.4.3
-
-      - name: Sign core images
+      - name: Sign immutable index
         env:
-          COSIGN_YES: "true"
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/imagebuilder-${{ matrix.name }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      - name: Save digest
+        env:
+          IMAGE_NAME: ${{ matrix.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.OPERATOR_IMAGE }}@${{ steps.operator.outputs.digest }}
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.BUILDER_IMAGE }}@${{ steps.builder.outputs.digest }}
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.UPLOADER_IMAGE }}@${{ steps.uploader.outputs.digest }}
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.PROVISIONER_ANSIBLE_IMAGE }}@${{ steps.provisioner_ansible.outputs.digest }}
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.PROVISIONER_CHEF_IMAGE }}@${{ steps.provisioner_chef.outputs.digest }}
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.PROVISIONER_CUSTOM_IMAGE }}@${{ steps.provisioner_custom.outputs.digest }}
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.PROVISIONER_PUPPET_IMAGE }}@${{ steps.provisioner_puppet.outputs.digest }}
-          cosign sign --yes ${{ env.REGISTRY }}/${{ env.PROVISIONER_SALTSTACK_IMAGE }}@${{ steps.provisioner_saltstack.outputs.digest }}
+          mkdir -p digests
+          jq -n --arg name "$IMAGE_NAME" --arg digest "$DIGEST" '{name:$name,digest:$digest}' > "digests/$IMAGE_NAME.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: core-digest-${{ matrix.name }}
+          path: digests/*.json
+          retention-days: 7
 
+  chart:
+    name: Package verified Helm chart
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Resolve tag
+        id: meta
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; else tag="$INPUT_IMAGE_TAG"; fi
+          if [[ ! "$tag" =~ ^v?[0-9]+(\.[0-9]+){1,2}([-+][0-9A-Za-z.-]+)?$ && "$tag" != dev ]]; then exit 1; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "chart_version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: core-digest-*
+          merge-multiple: true
+          path: digests
+      - name: Validate complete digest set
+        run: python3 hack/release_artifacts.py export-digests --directory digests
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4
+      - name: Login Helm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       - name: Package and push Helm chart
         if: steps.meta.outputs.chart_version != 'dev'
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
           HELM_CHART_REGISTRY: ${{ env.HELM_CHART_REGISTRY }}
-          OPERATOR_DIGEST: ${{ steps.operator.outputs.digest }}
-          BUILDER_DIGEST: ${{ steps.builder.outputs.digest }}
-          UPLOADER_DIGEST: ${{ steps.uploader.outputs.digest }}
-          PROVISIONER_ANSIBLE_DIGEST: ${{ steps.provisioner_ansible.outputs.digest }}
-          PROVISIONER_CHEF_DIGEST: ${{ steps.provisioner_chef.outputs.digest }}
-          PROVISIONER_CUSTOM_DIGEST: ${{ steps.provisioner_custom.outputs.digest }}
-          PROVISIONER_PUPPET_DIGEST: ${{ steps.provisioner_puppet.outputs.digest }}
-          PROVISIONER_SALTSTACK_DIGEST: ${{ steps.provisioner_saltstack.outputs.digest }}
+          OPERATOR_DIGEST: ${{ env.OPERATOR_DIGEST }}
+          BUILDER_DIGEST: ${{ env.BUILDER_DIGEST }}
+          UPLOADER_DIGEST: ${{ env.UPLOADER_DIGEST }}
+          PROVISIONER_ANSIBLE_DIGEST: ${{ env.PROVISIONER_ANSIBLE_DIGEST }}
+          PROVISIONER_CHEF_DIGEST: ${{ env.PROVISIONER_CHEF_DIGEST }}
+          PROVISIONER_CUSTOM_DIGEST: ${{ env.PROVISIONER_CUSTOM_DIGEST }}
+          PROVISIONER_PUPPET_DIGEST: ${{ env.PROVISIONER_PUPPET_DIGEST }}
+          PROVISIONER_SALTSTACK_DIGEST: ${{ env.PROVISIONER_SALTSTACK_DIGEST }}
         run: |
           rm -rf dist .chart-release
           mkdir -p dist .chart-release
@@ -240,20 +178,3 @@ jobs:
           helm lint .chart-release/imagebuilder
           helm package .chart-release/imagebuilder --destination dist
           helm push "dist/imagebuilder-${CHART_VERSION}.tgz" "${HELM_CHART_REGISTRY}"
-
-      - name: Publish digest summary
-        env:
-          CHART_VERSION: ${{ steps.meta.outputs.chart_version }}
-        run: |
-          echo "Operator image: ${{ env.REGISTRY }}/${{ env.OPERATOR_IMAGE }}@${{ steps.operator.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Builder image: ${{ env.REGISTRY }}/${{ env.BUILDER_IMAGE }}@${{ steps.builder.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Uploader image: ${{ env.REGISTRY }}/${{ env.UPLOADER_IMAGE }}@${{ steps.uploader.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Ansible provisioner image: ${{ env.REGISTRY }}/${{ env.PROVISIONER_ANSIBLE_IMAGE }}@${{ steps.provisioner_ansible.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Chef provisioner image: ${{ env.REGISTRY }}/${{ env.PROVISIONER_CHEF_IMAGE }}@${{ steps.provisioner_chef.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Custom provisioner image: ${{ env.REGISTRY }}/${{ env.PROVISIONER_CUSTOM_IMAGE }}@${{ steps.provisioner_custom.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Puppet provisioner image: ${{ env.REGISTRY }}/${{ env.PROVISIONER_PUPPET_IMAGE }}@${{ steps.provisioner_puppet.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "SaltStack provisioner image: ${{ env.REGISTRY }}/${{ env.PROVISIONER_SALTSTACK_IMAGE }}@${{ steps.provisioner_saltstack.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "${CHART_VERSION}" != "dev" ]]; then
-            echo "Helm chart: ${{ env.HELM_CHART_REGISTRY }}/imagebuilder --version ${CHART_VERSION}" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "Set Helm image.digest, builderImage.digest, uploaderImage.digest, and provisionerImages.*.digest to these values." >> "$GITHUB_STEP_SUMMARY"

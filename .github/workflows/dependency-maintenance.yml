@@ -1,0 +1,129 @@
+name: Prepare Dependabot Updates
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
+permissions:
+  contents: read
+concurrency:
+  group: dependency-maintenance-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: >-
+      github.repository == 'anwendt/imagebuilder' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.MAINTENANCE_APP_ID != '' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'dependencies')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      eligible: ${{ steps.policy.outputs.eligible }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3
+        id: metadata
+        with:
+          github-token: ${{ github.token }}
+          # Keep verification enabled. The action verifies Dependabot's first
+          # commit, which is retained when the App appends normalization commits.
+      - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'hack')
+          from automation_lib import GitHub, trusted_dependabot
+          from dependency_policy import dependency_changes_only
+          gh = GitHub()
+          n = int(os.environ['PR_NUMBER'])
+          pr = gh.api(f'pulls/{n}')
+          files = list(gh.pages(f'pulls/{n}/files'))
+          eligible = (trusted_dependabot(pr) and pr['head']['sha'] == os.environ['EVENT_SHA'] and len(files) == pr['changed_files']
+                      and os.environ['UPDATE_TYPE'] in {'version-update:semver-patch', 'version-update:semver-minor'}
+                      and dependency_changes_only(files))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f'eligible={str(eligible).lower()}\n')
+          PY
+
+  prepare:
+    needs: metadata
+    if: needs.metadata.outputs.eligible == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version-file: trusted/go.mod
+          cache: false
+      - env:
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: >-
+          python3 trusted/hack/normalize_dependencies.py --root source
+          --makefile trusted/Makefile --output "$RUNNER_TEMP/normalization.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dependency-normalization
+          path: ${{ runner.temp }}/normalization.json
+          retention-days: 1
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: dependency-normalization
+          path: ${{ runner.temp }}/normalization
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        id: app
+        with:
+          app-id: ${{ vars.MAINTENANCE_APP_ID }}
+          private-key: ${{ secrets.MAINTENANCE_APP_PRIVATE_KEY }}
+          repositories: imagebuilder
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - id: publish
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 hack/publish_normalization.py "$RUNNER_TEMP/normalization/normalization.json"
+      - name: Enable gated auto-merge
+        if: steps.publish.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$PR_SHA"
