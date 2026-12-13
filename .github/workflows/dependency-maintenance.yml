@@ -32,9 +32,8 @@ jobs:
         id: metadata
         with:
           github-token: ${{ github.token }}
-          # The App adds generated-data commits. PR author verification remains
-          # enabled, and actual changed paths/lines are independently constrained.
-          skip-commit-verification: true
+          # Keep verification enabled. The action verifies Dependabot's first
+          # commit, which is retained when the App appends normalization commits.
       - id: policy
         env:
           GH_TOKEN: ${{ github.token }}

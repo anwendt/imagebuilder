@@ -13,6 +13,13 @@ WORKFLOWS = ["core-images-release.yml", *[n + "-provider-release.yml" for n in [
 MARKER = "<!-- imagebuilder-automatic-release sha={} -->"
 
 
+def run_marker():
+    run_id = os.environ.get("GITHUB_RUN_ID")
+    if run_id is not None and not run_id.isdecimal():
+        raise ValueError("invalid workflow run ID")
+    return f"<!-- imagebuilder-automatic-release run={run_id} -->" if run_id else ""
+
+
 def timestamp(value):
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
@@ -50,15 +57,22 @@ def checked_main(gh, event, kind):
 
 def plan(gh, head, scheduled, force):
     releases = list(gh.pages("releases"))
+    marker = run_marker()
+    if marker and any(not r["draft"] and marker in (r["body"] or "") for r in releases):
+        return None  # Retrying a job after publication must not allocate another version.
     drafts = [r for r in releases if r["draft"] and MARKER.format(head) in (r["body"] or "")]
     if drafts:
         if len(drafts) != 1:
             raise ValueError("ambiguous automatic release drafts")
         release = drafts[0]
+        if not TAG.fullmatch(release["tag_name"]):
+            raise ValueError("invalid automatic draft tag")
         # Refuse a moved or unrelated tag even when a draft has the right marker.
         commit = gh.api("commits/" + release["tag_name"])["sha"]
         if commit != head:
             raise ValueError("draft tag no longer matches the verified commit")
+        if marker and marker not in release["body"]:
+            release = gh.api(f"releases/{release['id']}", "PATCH", {"body": release["body"] + "\n" + marker})
         return release
     published = [r for r in releases if not r["draft"] and not r["prerelease"] and TAG.fullmatch(r["tag_name"])]
     if published:
@@ -80,7 +94,7 @@ def plan(gh, head, scheduled, force):
         annotation = gh.api("git/tags/" + ref["sha"])
         if (annotation["object"]["sha"] == head and annotation["object"]["type"] == "commit"
                 and annotation["message"].strip() == existing + ": verified automatic maintenance release"):
-            body = MARKER.format(head) + "\n\nRecovered automatic maintenance release from `" + head + "`."
+            body = MARKER.format(head) + "\n" + marker + "\n\nRecovered automatic maintenance release from `" + head + "`."
             return gh.api("releases", "POST", {"tag_name": existing, "target_commitish": head,
                                                "name": existing + " — Automated maintenance", "body": body,
                                                "draft": True, "prerelease": False})
@@ -89,7 +103,7 @@ def plan(gh, head, scheduled, force):
         raise ValueError("main changed before release allocation")
     annotated = gh.api("git/tags", "POST", {"tag": tag, "message": tag + ": verified automatic maintenance release", "object": head, "type": "commit"})
     gh.api("git/refs", "POST", {"ref": "refs/tags/" + tag, "sha": annotated["sha"]})
-    body = (MARKER.format(head) + f"\n\nMaintenance release from `{head}`.\n\n"
+    body = (MARKER.format(head) + "\n" + marker + f"\n\nMaintenance release from `{head}`.\n\n"
             "Dependency updates and/or refreshed operating-system packages. "
             "Publication is gated on CI, both image architectures, vulnerability scans, "
             "Cosign verification and Helm image-digest consistency.\n")

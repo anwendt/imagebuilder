@@ -3,12 +3,14 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import io
+import tarfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from automation_lib import CHECKS, next_patch, successful_checks, trusted_dependabot
-from automatic_release import checked_main, dispatch_and_wait, release_due
+from automatic_release import MARKER, checked_main, dispatch_and_wait, plan, release_due
 from dependency_policy import dependency_changes_only
 from publish_normalization import validate_files
 from release_artifacts import digest_set, validate_chart
@@ -100,10 +102,46 @@ class Policies(unittest.TestCase):
             self.assertEqual(len(digest_set(root)),8)
             (root/'extra.json').write_text(json.dumps({'name':'evil','digest':'sha256:'+'a'*64}))
             with self.assertRaises(ValueError):digest_set(root)
+
             (root/'extra.json').write_text(json.dumps({'name':'operator','digest':'sha256:'+'b'*64}))
             with self.assertRaises(ValueError):digest_set(root)
             (root/'extra.json').unlink();(root/'operator.json').unlink()
             with self.assertRaises(ValueError):digest_set(root)
+
+    def test_published_force_rebuild_is_idempotent_for_the_same_workflow_run(self):
+        class Fake:
+            def pages(self,path):
+                self_path=path
+                assert self_path=='releases'
+                return iter([{'draft':False,'body':MARKER.format('a'*40)+'\n<!-- imagebuilder-automatic-release run=123 -->'}])
+            def api(self,*args):raise AssertionError('must not create another tag or release')
+        with patch.dict('os.environ',{'GITHUB_RUN_ID':'123'}):
+            self.assertIsNone(plan(Fake(),'a'*40,False,True))
+
+    def test_draft_tag_must_match_the_checked_commit(self):
+        class Fake:
+            def pages(self,path):return iter([{'id':1,'tag_name':'v0.6.5','draft':True,'body':MARKER.format('a'*40)}])
+            def api(self,path,*args):
+                assert path=='commits/v0.6.5'
+                return {'sha':'b'*40}
+        with self.assertRaises(ValueError):plan(Fake(),'a'*40,False,False)
+
+    def test_chart_pin_and_version_mismatches_fail_verification(self):
+        names=['operator','builder','uploader','provisioner-ansible','provisioner-chef','provisioner-puppet','provisioner-custom','provisioner-saltstack']
+        images={n:{'ref':'ghcr.io/anwendt/imagebuilder-'+n+':v0.6.5','digest':'sha256:'+'a'*64} for n in names}
+        def package(path,version='0.6.5',digest='a'*64):
+            values='\n'.join('  repository: '+x['ref'].rsplit(':',1)[0]+'\n  tag: "v0.6.5"\n  digest: "sha256:'+digest+'"' for x in images.values())
+            with tarfile.open(path,'w:gz') as archive:
+                for name,text in {'Chart.yaml':f'version: {version}\nappVersion: v0.6.5\n','values.yaml':values}.items():
+                    payload=text.encode();info=tarfile.TarInfo('imagebuilder/'+name);info.size=len(payload)
+                    archive.addfile(info,io.BytesIO(payload))
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'chart.tgz';package(path)
+            self.assertEqual(len(validate_chart(path,'v0.6.5',images)['pins']),8)
+            package(path,digest='b'*64)
+            with self.assertRaises(ValueError):validate_chart(path,'v0.6.5',images)
+            package(path,version='0.6.4')
+            with self.assertRaises(ValueError):validate_chart(path,'v0.6.5',images)
 
 
 if __name__=='__main__':unittest.main()
