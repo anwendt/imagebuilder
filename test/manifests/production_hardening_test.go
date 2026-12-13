@@ -194,15 +194,17 @@ func TestCoreReleaseChartUsesFreshImageDigests(t *testing.T) {
 	}
 	text := string(data)
 	for _, want := range []string{
-		"OPERATOR_DIGEST: ${{ steps.operator.outputs.digest }}",
-		"BUILDER_DIGEST: ${{ steps.builder.outputs.digest }}",
-		"UPLOADER_DIGEST: ${{ steps.uploader.outputs.digest }}",
-		"PROVISIONER_ANSIBLE_DIGEST: ${{ steps.provisioner_ansible.outputs.digest }}",
-		"PROVISIONER_CHEF_DIGEST: ${{ steps.provisioner_chef.outputs.digest }}",
-		"PROVISIONER_CUSTOM_DIGEST: ${{ steps.provisioner_custom.outputs.digest }}",
-		"PROVISIONER_PUPPET_DIGEST: ${{ steps.provisioner_puppet.outputs.digest }}",
-		"PROVISIONER_SALTSTACK_DIGEST: ${{ steps.provisioner_saltstack.outputs.digest }}",
+		"OPERATOR_DIGEST: ${{ env.OPERATOR_DIGEST }}",
+		"BUILDER_DIGEST: ${{ env.BUILDER_DIGEST }}",
+		"UPLOADER_DIGEST: ${{ env.UPLOADER_DIGEST }}",
+		"PROVISIONER_ANSIBLE_DIGEST: ${{ env.PROVISIONER_ANSIBLE_DIGEST }}",
+		"PROVISIONER_CHEF_DIGEST: ${{ env.PROVISIONER_CHEF_DIGEST }}",
+		"PROVISIONER_CUSTOM_DIGEST: ${{ env.PROVISIONER_CUSTOM_DIGEST }}",
+		"PROVISIONER_PUPPET_DIGEST: ${{ env.PROVISIONER_PUPPET_DIGEST }}",
+		"PROVISIONER_SALTSTACK_DIGEST: ${{ env.PROVISIONER_SALTSTACK_DIGEST }}",
 		"python3 hack/update-release-chart-digests.py",
+		"python3 hack/release_artifacts.py export-digests",
+		"needs: publish",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("core release workflow does not pin packaged chart digest %q", want)

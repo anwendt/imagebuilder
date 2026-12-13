@@ -191,12 +191,13 @@ jobs:
 
       - name: Run gosec SARIF
         run: |
-          go run github.com/securego/gosec/v2/cmd/gosec@v2.22.10 \
+          mapfile -t directories < <(go list -f '{{.Dir}}' ./... | grep -v '/templates/')
+          go run github.com/securego/gosec/v2/cmd/gosec@v2.26.1 \
             -exclude-generated \
             -fmt sarif \
             -out gosec.sarif \
             -severity high \
-            $(go list -f '{{.Dir}}' ./... | grep -v '/templates/')
+            "${directories[@]}"
 
       - name: Upload gosec SARIF
         uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
@@ -242,414 +243,87 @@ jobs:
       - name: Render chart
         run: make helm-template
 
-  image-scan:
-    name: Container Image Scan / Trivy
+  automation:
+    name: Automation Contracts
     runs-on: ubuntu-latest
-    needs: build
-    timeout-minutes: 60
-    permissions:
-      contents: read
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
-
-      - name: Build operator image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
+      - run: python3 -m unittest discover -s hack/tests -v
+      - run: python3 hack/normalize_dependencies.py --check
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
         with:
-          context: .
-          push: false
-          tags: ${{ env.IMAGE_NAME }}:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          go-version-file: go.mod
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= .github/workflows/*.yml
 
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ${{ env.IMAGE_NAME }}:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Build builder image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.builder
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-builder:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for builder
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-builder:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Build uploader image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.uploader
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-uploader:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for uploader
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-uploader:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Build AWS provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-aws
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-aws:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for AWS provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-aws:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Build vSphere provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-vsphere
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-vsphere:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for vSphere provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-vsphere:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Build Azure provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-azure
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-azure:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for Azure provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-azure:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Build OpenStack provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-openstack
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-openstack:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for OpenStack provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-openstack:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-      - name: Build GCP provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-gcp
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-gcp:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for GCP provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-gcp:ci
-          format: table
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-
-  image-scan-sarif:
-    name: Upload Container Image SARIF
+  image-inventory:
     runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name != 'pull_request'
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.images.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - id: images
+        run: echo "matrix=$(jq -c '{include:.}' hack/images.json)" >> "$GITHUB_OUTPUT"
+
+  image-scan:
+    name: Image Scan / ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    needs: [build, image-inventory]
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.image-inventory.outputs.matrix) }}
     permissions:
       contents: read
-      actions: read
       security-events: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
-
-      - name: Build operator image
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+      - name: Build candidate image
         uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
         with:
           context: .
+          file: ${{ matrix.file }}
+          build-args: ${{ matrix.build_args || '' }}
           push: false
-          tags: ${{ env.IMAGE_NAME }}:ci
           load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner
+          tags: imagebuilder-${{ matrix.name }}:ci
+          no-cache-filters: runtime
+          cache-from: type=gha,scope=ci-${{ matrix.name }}
+          cache-to: type=gha,scope=ci-${{ matrix.name }},mode=max
+      - name: Scan candidate
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          image-ref: ${{ env.IMAGE_NAME }}:ci
-          format: sarif
-          output: trivy-results.sarif
+          image-ref: imagebuilder-${{ matrix.name }}:ci
+          format: table
           severity: HIGH,CRITICAL
-          exit-code: "0"
-
-      - name: Upload Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-results.sarif') != ''
-        continue-on-error: true
-        with:
-          sarif_file: trivy-results.sarif
-
-      - name: Build builder image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.builder
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-builder:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for builder
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Generate SARIF
+        if: always() && github.ref == 'refs/heads/main'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-builder:ci
+          image-ref: imagebuilder-${{ matrix.name }}:ci
           format: sarif
-          output: trivy-builder-results.sarif
-          severity: HIGH,CRITICAL
+          output: image-${{ matrix.name }}.sarif
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           exit-code: "0"
-
-      - name: Upload builder Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-builder-results.sarif') != ''
-        continue-on-error: true
+      - uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
+        if: always() && github.ref == 'refs/heads/main' && hashFiles('*.sarif') != ''
         with:
-          sarif_file: trivy-builder-results.sarif
-
-      - name: Build uploader image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.uploader
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-uploader:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for uploader
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-uploader:ci
-          format: sarif
-          output: trivy-uploader-results.sarif
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-
-      - name: Upload uploader Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-uploader-results.sarif') != ''
-        continue-on-error: true
-        with:
-          sarif_file: trivy-uploader-results.sarif
-
-      - name: Build AWS provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-aws
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-aws:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for AWS provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-aws:ci
-          format: sarif
-          output: trivy-aws-provider-results.sarif
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-
-      - name: Upload AWS provider Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-aws-provider-results.sarif') != ''
-        continue-on-error: true
-        with:
-          sarif_file: trivy-aws-provider-results.sarif
-
-      - name: Build vSphere provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-vsphere
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-vsphere:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for vSphere provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-vsphere:ci
-          format: sarif
-          output: trivy-vsphere-provider-results.sarif
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-
-      - name: Upload vSphere provider Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-vsphere-provider-results.sarif') != ''
-        continue-on-error: true
-        with:
-          sarif_file: trivy-vsphere-provider-results.sarif
-
-      - name: Build Azure provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-azure
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-azure:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for Azure provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-azure:ci
-          format: sarif
-          output: trivy-azure-provider-results.sarif
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-
-      - name: Upload Azure provider Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-azure-provider-results.sarif') != ''
-        continue-on-error: true
-        with:
-          sarif_file: trivy-azure-provider-results.sarif
-
-      - name: Build OpenStack provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-openstack
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-openstack:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for OpenStack provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-openstack:ci
-          format: sarif
-          output: trivy-openstack-provider-results.sarif
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-
-      - name: Upload OpenStack provider Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-openstack-provider-results.sarif') != ''
-        continue-on-error: true
-        with:
-          sarif_file: trivy-openstack-provider-results.sarif
-
-      - name: Build GCP provider image
-        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f
-        with:
-          context: .
-          file: Dockerfile.provider-gcp
-          push: false
-          tags: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-gcp:ci
-          load: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Run Trivy vulnerability scanner for GCP provider
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/imagebuilder-provider-gcp:ci
-          format: sarif
-          output: trivy-gcp-provider-results.sarif
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-
-      - name: Upload GCP provider Trivy SARIF
-        uses: github/codeql-action/upload-sarif@68bde559dea0fdcac2102bfdf6230c5f70eb485e
-        if: always() && hashFiles('trivy-gcp-provider-results.sarif') != ''
-        continue-on-error: true
-        with:
-          sarif_file: trivy-gcp-provider-results.sarif
+          sarif_file: image-${{ matrix.name }}.sarif
+          category: image-${{ matrix.name }}
 
   required:
+    if: always()
     name: Required CI Gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -662,6 +336,16 @@ jobs:
       - secrets
       - helm
       - image-scan
+      - automation
     steps:
       - name: All required gates passed
-        run: echo "All required CI gates passed."
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          failed = {k: v["result"] for k, v in json.loads(os.environ["NEEDS"]).items() if v["result"] != "success"}
+          if failed:
+              raise SystemExit(f"Required gates did not pass: {failed}")
+          print("All required CI gates passed.")
+          PYTHON

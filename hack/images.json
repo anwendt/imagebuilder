@@ -1,0 +1,15 @@
+[
+  {"name":"operator","file":"Dockerfile","group":"core"},
+  {"name":"builder","file":"Dockerfile.builder","group":"core"},
+  {"name":"uploader","file":"Dockerfile.uploader","group":"core"},
+  {"name":"provisioner-ansible","file":"Dockerfile.provisioner","group":"core","build_args":"PROVISIONER_TYPE=ansible"},
+  {"name":"provisioner-chef","file":"Dockerfile.provisioner","group":"core","build_args":"PROVISIONER_TYPE=chef"},
+  {"name":"provisioner-puppet","file":"Dockerfile.provisioner","group":"core","build_args":"PROVISIONER_TYPE=puppet"},
+  {"name":"provisioner-custom","file":"Dockerfile.provisioner","group":"core","build_args":"PROVISIONER_TYPE=custom"},
+  {"name":"provisioner-saltstack","file":"Dockerfile.provisioner","group":"core","build_args":"PROVISIONER_TYPE=saltstack"},
+  {"name":"provider-aws","file":"Dockerfile.provider-aws","group":"provider"},
+  {"name":"provider-azure","file":"Dockerfile.provider-azure","group":"provider"},
+  {"name":"provider-gcp","file":"Dockerfile.provider-gcp","group":"provider"},
+  {"name":"provider-openstack","file":"Dockerfile.provider-openstack","group":"provider"},
+  {"name":"provider-vsphere","file":"Dockerfile.provider-vsphere","group":"provider"}
+]

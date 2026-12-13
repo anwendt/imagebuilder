@@ -1,0 +1,48 @@
+name: Refresh Dependabot Branches
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: refresh-dependabot
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.repository == 'anwendt/imagebuilder' && github.ref == 'refs/heads/main' && vars.MAINTENANCE_APP_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        id: app
+        with:
+          app-id: ${{ vars.MAINTENANCE_APP_ID }}
+          private-key: ${{ secrets.MAINTENANCE_APP_PRIVATE_KEY }}
+          repositories: imagebuilder
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          python3 - <<'PY'
+          import sys
+          from urllib.parse import quote
+          sys.path.insert(0, 'hack')
+          from automation_lib import GitHub, trusted_dependabot
+          gh = GitHub()
+          for pr in gh.pages('pulls?state=open&base=main'):
+              if not trusted_dependabot(pr):
+                  continue
+              n = pr['number']
+              if gh.api('compare/' + quote(pr['head']['ref'], safe='') + '...main')['ahead_by']:
+                  gh.api(f'pulls/{n}/update-branch', 'PUT', {'expected_head_sha':pr['head']['sha']})
+              else:
+                  if any(l['name'] == 'dependencies' for l in pr['labels']):
+                      gh.api(f'issues/{n}/labels/dependencies', 'DELETE')
+                  gh.api(f'issues/{n}/labels', 'POST', {'labels':['dependencies']})
+          PY

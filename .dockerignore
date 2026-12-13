@@ -4,3 +4,4 @@ bin/
 gosec.sarif
 *.sarif
 *.dockerbuild
+**/__pycache__/

@@ -50,7 +50,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 #   - tzdata
 #   - no shell, no package manager, no libc  (AS-056)
 #   - USER=nonroot (UID 65532)               (AS-057, AS-059)
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS runtime
 
 # Copy the compiled binary from the builder stage.
 COPY --from=builder /workspace/manager /manager

@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
       -o /workspace/imagebuilder-provisioner \
       ./cmd/provisioner
 
-FROM debian:12-slim@sha256:67b30a61dc87758f0caf819646104f29ecbda97d920aaf5edc834128ac8493d3
+FROM debian:12-slim@sha256:67b30a61dc87758f0caf819646104f29ecbda97d920aaf5edc834128ac8493d3 AS runtime
 
 ARG PROVISIONER_TYPE=custom
 # Keep the build-argument name for existing callers; the chef image uses Cinc.
