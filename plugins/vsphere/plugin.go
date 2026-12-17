@@ -577,7 +577,7 @@ func newGovmomiClient(ctx context.Context, cfg config) (client, error) {
 	sessionLog := slog.Default().With(slog.String("plugin", "vsphere"))
 	ensure := func(ctx context.Context) error { return ensureSession(ctx, vc.SessionManager, u.User, sessionLog) }
 	// The provider lives for weeks; keep the session valid in the background.
-	go keepSessionAlive(context.Background(), ensure, sessionLog)
+	go keepSessionAlive(context.WithoutCancel(ctx), ensure, sessionLog)
 	return &govmomiClient{
 		cfg:           cfg,
 		vc:            vc,
