@@ -495,6 +495,7 @@ func TestAdapter_ReconcileRemoteBuild_MapsEvidencePolicyAndResult(t *testing.T) 
 		},
 		ImageVersion:               "1.2.0",
 		EvidenceBundleAcknowledged: true,
+		DeletePublishedImage:       true,
 	})
 	if err != nil {
 		t.Fatalf("ReconcileRemoteBuild returned error: %v", err)
@@ -502,7 +503,7 @@ func TestAdapter_ReconcileRemoteBuild_MapsEvidencePolicyAndResult(t *testing.T) 
 	if server.remoteReq == nil || server.remoteReq.GetEvidence() == nil || !server.remoteReq.GetEvidence().GetRequired() {
 		t.Fatalf("remote evidence request = %#v, want required policy", server.remoteReq)
 	}
-	if got := server.remoteReq.GetEvidence(); got.GetPublisher() != "controller" || got.GetSubject().GetPlatform() != "azure" || server.remoteReq.GetImageVersion() != "1.2.0" || !server.remoteReq.GetEvidenceBundleAcknowledged() {
+	if got := server.remoteReq.GetEvidence(); got.GetPublisher() != "controller" || got.GetSubject().GetPlatform() != "azure" || server.remoteReq.GetImageVersion() != "1.2.0" || !server.remoteReq.GetEvidenceBundleAcknowledged() || !server.remoteReq.GetDeletePublishedImage() {
 		t.Fatalf("ADR-011 request fields not mapped: %#v", server.remoteReq)
 	}
 	if result.EvidenceBundle == nil || string(result.EvidenceBundle.Content) != "bundle" || result.EvidenceBundle.SHA256 != strings.Repeat("b", 64) || result.EvidenceBundle.MediaType != "application/x-test" {

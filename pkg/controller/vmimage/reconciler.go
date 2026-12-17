@@ -1611,7 +1611,7 @@ func (r *VMImageReconciler) reconcileDelete(ctx context.Context, img *v1alpha1.V
 
 	if buildMode(img) == v1alpha1.BuildModeRemote {
 		r.cleanupEvidencePublication(ctx, img)
-		if err := r.cleanupRemoteBuild(ctx, img); err != nil {
+		if err := r.cleanupRemoteBuildWithPolicy(ctx, img, img.DeletesPublishedArtifacts()); err != nil {
 			return ctrl.Result{}, fmt.Errorf("cleanup remote build during deletion: %w", err)
 		}
 	} else if img.Status.Phase == v1alpha1.PhaseUploading {
@@ -1710,6 +1710,13 @@ func (r *VMImageReconciler) cleanupLocalUpload(ctx context.Context, img *v1alpha
 }
 
 func (r *VMImageReconciler) cleanupRemoteBuild(ctx context.Context, img *v1alpha1.VMImage) error {
+	return r.cleanupRemoteBuildWithPolicy(ctx, img, false)
+}
+
+// cleanupRemoteBuildWithPolicy runs the provider cleanup; deletePublished is
+// true only while a VMImage with artifact-deletion-policy Delete is deleted
+// (ADR-012), so build-time cleanups never touch published images.
+func (r *VMImageReconciler) cleanupRemoteBuildWithPolicy(ctx context.Context, img *v1alpha1.VMImage, deletePublished bool) error {
 	if buildMode(img) != v1alpha1.BuildModeRemote || len(img.Spec.Targets) != 1 {
 		return nil
 	}
@@ -1739,6 +1746,7 @@ func (r *VMImageReconciler) cleanupRemoteBuild(ctx context.Context, img *v1alpha
 		return cleanupErr
 	}
 	req := remoteBuildRequest(img, target)
+	req.DeletePublishedImage = deletePublished
 	if err := cleanupPlugin.CleanupRemoteBuild(ctx, req); err != nil {
 		cleanupErr := fmt.Errorf("provider remote cleanup: %w", err)
 		r.markCleanupFailure(ctx, img, "remote-build", "RemoteBuildCleanupFailed", cleanupErr)

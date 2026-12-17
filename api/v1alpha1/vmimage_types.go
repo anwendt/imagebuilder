@@ -66,6 +66,17 @@ const (
 	// ImageVersionAnnotation carries the logical image version when
 	// spec.evidence.subject.version is not set.
 	ImageVersionAnnotation = "imagebuilder.io/image-version"
+
+	// ArtifactDeletionPolicyAnnotation decides what happens to the published
+	// image (Content Library item, Gallery version, managed image) when the
+	// VMImage is deleted (ADR-012). Retain (default) keeps it; Delete removes
+	// it, but only when the provider can prove this build created it. It is an
+	// annotation so that a promotion can switch it without a rebuild.
+	ArtifactDeletionPolicyAnnotation = "imagebuilder.io/artifact-deletion-policy"
+	// ArtifactDeletionPolicyRetain keeps published images on deletion.
+	ArtifactDeletionPolicyRetain = "Retain"
+	// ArtifactDeletionPolicyDelete deletes owned published images on deletion.
+	ArtifactDeletionPolicyDelete = "Delete"
 )
 
 type EvidenceSpec struct {

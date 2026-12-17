@@ -663,6 +663,8 @@ func (p *Plugin) CleanupRemoteBuild(ctx context.Context, req *platform.RemoteBui
 			Tags:              req.Target.Tags,
 			Provisioners:      req.Provisioners,
 			GuestAccess:       req.GuestAccess,
+
+			DeletePublishedImage: req.DeletePublishedImage,
 		})
 	}
 	imageName := firstNonEmpty(req.ImageName, "imagebuilder-"+sanitizeName(req.BuildID))

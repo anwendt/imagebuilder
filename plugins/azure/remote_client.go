@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path"
@@ -44,6 +45,9 @@ type azureRemoteBuildInput struct {
 	ImageVersion string
 	// EvidenceBundleAcknowledged is set once the core stored the bundle.
 	EvidenceBundleAcknowledged bool
+	// DeletePublishedImage deletes the gallery version and managed image this
+	// build created on cleanup (ADR-012).
+	DeletePublishedImage bool
 }
 
 type azureRemoteBuildState struct {
@@ -181,6 +185,7 @@ func (c *sdkClient) CleanupRemoteBuild(ctx context.Context, input azureRemoteBui
 			errs = append(errs, fmt.Errorf("delete evidence bundle blob: %w", err))
 		}
 	}
+	errs = append(errs, cleanupPublishedAzureImages(ctx, sdkVerifyOps{c}, ref, input.DeletePublishedImage))
 	return errors.Join(errs...)
 }
 
@@ -487,13 +492,30 @@ func resolveAzureGalleryVersion(galleryName, configured, imageVersion string) (s
 	if configured != "" || galleryName == "" || imageVersion == "" {
 		return configured, nil
 	}
-	if !azureGalleryVersionPattern.MatchString(imageVersion) {
-		return "", providererrors.Terminal(fmt.Errorf("image version %q is not a valid Azure Compute Gallery version (Major.Minor.Patch); set ProviderConfig extra galleryVersion", imageVersion))
+	if azureGalleryVersionPattern.MatchString(imageVersion) {
+		return imageVersion, nil
 	}
-	return imageVersion, nil
+	if m := azureBuildVersionPattern.FindStringSubmatch(imageVersion); m != nil {
+		// ADR-012: build version M.m.p-bNNNNN -> gallery version M.m.(p*100000+N).
+		patch, perr := strconv.ParseInt(m[3], 10, 64)
+		build, berr := strconv.ParseInt(m[4], 10, 64)
+		if perr == nil && berr == nil && build > 0 {
+			if combined := patch*azureBuildVersionFactor + build; combined <= math.MaxInt32 {
+				return fmt.Sprintf("%s.%s.%d", m[1], m[2], combined), nil
+			}
+		}
+	}
+	return "", providererrors.Terminal(fmt.Errorf("image version %q is not a valid Azure Compute Gallery version (Major.Minor.Patch or build version Major.Minor.Patch-bNNNNN); set ProviderConfig extra galleryVersion", imageVersion))
 }
 
-var azureGalleryVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+// azureBuildVersionFactor leaves five digits for the build number inside the
+// gallery patch segment (an int32).
+const azureBuildVersionFactor = 100000
+
+var (
+	azureGalleryVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	azureBuildVersionPattern   = regexp.MustCompile(`^([0-9]+)\.([0-9]+)\.([0-9]+)-b([0-9]{5})$`)
+)
 
 func (c *sdkClient) cleanupAzureRemoteResources(ctx context.Context, ref azureRemoteOperationRef) error {
 	var errs []error

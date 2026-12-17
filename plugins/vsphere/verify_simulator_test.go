@@ -198,3 +198,57 @@ func TestCleanupRemoteBuildRemovesUnverifiedImageAndBundleWithSimulator(t *testi
 		t.Fatal("persisted bundle must be removed")
 	}
 }
+
+// ADR-012: a verified, published item is deleted only when the core asks for
+// it (artifact-deletion-policy Delete) and the item carries this build's marker.
+func TestCleanupRemoteBuildDeletesPublishedItemOnlyWhenAskedWithSimulator(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		deletePublish bool
+		marker        string
+		wantDeleted   bool
+		wantErr       bool
+	}{
+		{name: "retain", deletePublish: false, marker: "imagebuilder build b-7", wantDeleted: false},
+		{name: "delete owned", deletePublish: true, marker: "imagebuilder build b-7", wantDeleted: true},
+		{name: "foreign item stays", deletePublish: true, marker: "imagebuilder build other", wantDeleted: false, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, done := newGuardSimulatorClient(t, nil)
+			defer done()
+			ctx := context.Background()
+			c.cfg.downloadDir = t.TempDir()
+			rc, err := c.restClient(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, ds, err := c.resolveDatastore(ctx, "DC0", "LocalDS_0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := library.NewManager(rc)
+			libID, err := m.CreateLibrary(ctx, library.Library{Name: "golden", Type: "LOCAL", Storage: []library.StorageBacking{{DatastoreID: ds.Reference().Value, Type: "DATASTORE"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			marker := tc.marker
+			itemID, err := m.CreateLibraryItem(ctx, library.Item{Name: "img", Type: "ovf", LibraryID: libID, Description: &marker})
+			if err != nil {
+				t.Fatal(err)
+			}
+			finder, _ := c.vmFinder(ctx)
+			if _, err := c.ensureBuildFolder(ctx, finder); err != nil {
+				t.Fatal(err)
+			}
+			ref := vsphereRemoteOperationRef{BuildID: "b-7", ImageRef: itemID, VerifyBoot: verifyBootPassed}
+			err = c.CleanupRemoteBuild(ctx, vsphereRemoteBuildInput{BuildID: "b-7", ImageName: "img", OperationRef: ref.String(), DeletePublishedImage: tc.deletePublish})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("cleanup err = %v, wantErr %v", err, tc.wantErr)
+			}
+			_, getErr := m.GetLibraryItem(ctx, itemID)
+			if deleted := getErr != nil; deleted != tc.wantDeleted {
+				t.Fatalf("deleted = %v, want %v", deleted, tc.wantDeleted)
+			}
+		})
+	}
+}

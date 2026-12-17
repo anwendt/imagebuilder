@@ -651,6 +651,7 @@ func remoteBuildProtoRequest(req *platform.RemoteBuildRequest) *providerv1.Remot
 		ImageVersion:       req.ImageVersion,
 
 		EvidenceBundleAcknowledged: req.EvidenceBundleAcknowledged,
+		DeletePublishedImage:       req.DeletePublishedImage,
 	}
 	if req.Evidence != nil {
 		out.Evidence = &providerv1.RemoteEvidencePolicy{

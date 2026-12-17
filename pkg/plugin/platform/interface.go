@@ -258,6 +258,9 @@ type RemoteBuildRequest struct {
 	// EvidenceBundleAcknowledged tells the provider that the core durably
 	// stored the evidence bundle of this build (ADR-011).
 	EvidenceBundleAcknowledged bool
+	// DeletePublishedImage asks CleanupRemoteBuild to delete the image this
+	// build published, when the provider can prove ownership (ADR-012).
+	DeletePublishedImage bool
 }
 
 type RemoteBuildPhase string

@@ -261,6 +261,16 @@ func recordOwnedAzureImages(ctx context.Context, owner azureImageOwner, ref *azu
 	return nil
 }
 
+// cleanupPublishedAzureImages deletes the published images of a build when the
+// core asks for it (artifact-deletion-policy Delete, ADR-012). Only images the
+// build recorded as created by itself (ownedImage, ownedGalleryVersion) go.
+func cleanupPublishedAzureImages(ctx context.Context, owner azureImageOwner, ref azureRemoteOperationRef, deletePublished bool) error {
+	if !deletePublished {
+		return nil
+	}
+	return deleteOwnedAzureImages(ctx, owner, ref)
+}
+
 // deleteOwnedAzureImages removes the images this build created.
 func deleteOwnedAzureImages(ctx context.Context, owner azureImageOwner, ref azureRemoteOperationRef) error {
 	var errs []error

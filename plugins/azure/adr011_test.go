@@ -112,6 +112,13 @@ func TestResolveAzureGalleryVersion(t *testing.T) {
 		{name: "no gallery", image: "1.2.0", want: ""},
 		{name: "no version", gallery: "g", want: ""},
 		{name: "invalid", gallery: "g", image: "1.2.0-rc1", wantErr: true},
+		// ADR-012: build versions M.m.p-bN map to M.m.(p*100000+N).
+		{name: "build version", gallery: "g", image: "1.4.0-b00012", want: "1.4.12"},
+		{name: "build version on patch", gallery: "g", image: "1.4.1-b00020", want: "1.4.100020"},
+		{name: "build number zero", gallery: "g", image: "1.4.0-b00000", wantErr: true},
+		{name: "build number too large", gallery: "g", image: "1.4.0-b100000", wantErr: true},
+		{name: "build version without padding", gallery: "g", image: "1.4.0-b12", wantErr: true},
+		{name: "patch too large for int32", gallery: "g", image: "1.4.21475-b00001", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -191,5 +198,36 @@ func TestClassifyAzureRemoteError_KeepsExplicitClassification(t *testing.T) {
 	err := providererrors.Terminal(errors.New(verifyBootFailedText + "x"))
 	if providererrors.IsTransient(classifyAzureRemoteError(err)) {
 		t.Fatal("terminal error became transient")
+	}
+}
+
+func TestPlugin_CleanupRemoteBuildPassesDeletePublishedImage(t *testing.T) {
+	p, client := newInitializedPlugin(t)
+	req := &platform.RemoteBuildRequest{BuildID: "b", OperationRef: "azure://remote-build/b", Target: v1alpha1.TargetSpec{Format: "vhd"}, DeletePublishedImage: true}
+	if err := p.CleanupRemoteBuild(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if !client.remoteCleanup.DeletePublishedImage {
+		t.Fatal("DeletePublishedImage must reach the client")
+	}
+}
+
+func TestCleanupPublishedAzureImages(t *testing.T) {
+	ref := azureRemoteOperationRef{BuildID: "b", OwnedImage: "img", OwnedGalleryVersion: "1.4.12"}
+	keep := &fakeOwner{}
+	if err := cleanupPublishedAzureImages(context.Background(), keep, ref, false); err != nil || len(keep.deletedVersions)+len(keep.deletedImages) != 0 {
+		t.Fatalf("retain deleted %v %v (err %v)", keep.deletedVersions, keep.deletedImages, err)
+	}
+	del := &fakeOwner{}
+	if err := cleanupPublishedAzureImages(context.Background(), del, ref, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(del.deletedVersions) != 1 || del.deletedVersions[0] != "1.4.12" || len(del.deletedImages) != 1 || del.deletedImages[0] != "img" {
+		t.Fatalf("deleted %v %v", del.deletedVersions, del.deletedImages)
+	}
+	// Images that existed before the build are not owned and stay.
+	foreign := &fakeOwner{}
+	if err := cleanupPublishedAzureImages(context.Background(), foreign, azureRemoteOperationRef{BuildID: "b"}, true); err != nil || len(foreign.deletedVersions)+len(foreign.deletedImages) != 0 {
+		t.Fatalf("unowned deleted %v %v (err %v)", foreign.deletedVersions, foreign.deletedImages, err)
 	}
 }
