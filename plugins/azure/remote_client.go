@@ -256,6 +256,9 @@ func (c *sdkClient) startRemoteBuildVM(ctx context.Context, input azureRemoteBui
 	}
 	if sourceType == "marketplace" {
 		vm.Properties.OSProfile = azureRemoteOSProfile(input)
+		if !c.cfg.buildGrowRoot && input.OSFamily != platform.OSFamilyWindows {
+			vm.Properties.OSProfile.CustomData = to.Ptr(azureNoRootGrowthCustomData())
+		}
 	}
 	poller, err := c.vms.BeginCreateOrUpdate(ctx, c.cfg.resourceGroup, ref.VMName, vm, nil)
 	if err != nil {
@@ -603,6 +606,15 @@ func azureMarketplaceImageReference(ref *v1alpha1.MarketplaceRef) *armcompute.Im
 		SKU:       to.Ptr(ref.SKU),
 		Version:   to.Ptr(ref.Version),
 	}
+}
+
+// azureNoRootGrowthCustomData is the build VM's cloud-config with root growth
+// switched off (ProviderConfig extra buildGrowRoot "false"): the OS disk size
+// override (diskSizeGiB) then leaves free space behind the root partition for a
+// provisioner (for example an LVM physical volume for a CIS partition layout).
+func azureNoRootGrowthCustomData() string {
+	cloudConfig := "#cloud-config\ngrowpart:\n  mode: \"off\"\nresize_rootfs: false\n"
+	return base64.StdEncoding.EncodeToString([]byte(cloudConfig))
 }
 
 func azureRemoteOSProfile(input azureRemoteBuildInput) *armcompute.OSProfile {

@@ -30,8 +30,13 @@ func deriveGuestPassword(providerSecret, buildID string) string {
 // cloudInitUserData is the minimal cloud-init payload for a cloud-image build
 // VM: it only makes the guest reachable for VMware Guest Operations through a
 // temporary root password. Everything else is done by the VMImage provisioners.
-func cloudInitUserData(rootPassword string) string {
-	return strings.Join([]string{
+//
+// With growRoot=false (ProviderConfig extra buildGrowRoot "false") cloud-init is
+// told not to grow the root partition and file system over the whole disk, so a
+// provisioner can use the free space behind root (for example an LVM physical
+// volume for a CIS partition layout built into the image).
+func cloudInitUserData(rootPassword string, growRoot bool) string {
+	lines := []string{
 		"#cloud-config",
 		"disable_root: false",
 		"ssh_pwauth: false",
@@ -41,8 +46,11 @@ func cloudInitUserData(rootPassword string) string {
 		"    - name: root",
 		"      password: " + rootPassword,
 		"      type: text",
-		"",
-	}, "\n")
+	}
+	if !growRoot {
+		lines = append(lines, "growpart:", "  mode: \"off\"", "resize_rootfs: false")
+	}
+	return strings.Join(append(lines, ""), "\n")
 }
 
 func ovfUserDataProperty(userData string) string {

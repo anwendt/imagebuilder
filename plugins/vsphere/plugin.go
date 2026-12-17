@@ -85,6 +85,7 @@ type config struct {
 	downloadProxy           string
 	downloadDir             string
 	buildDiskGiB            int
+	buildGrowRoot           bool
 	publishToLibrary        bool
 	keepFailedBuild         bool
 	verifyBoot              bool
@@ -185,6 +186,7 @@ func (p *Plugin) Init(ctx context.Context, cfg platform.PluginConfig) error {
 		downloadProxy:           strings.TrimSpace(cfg.Extra["downloadProxy"]),
 		downloadDir:             strings.TrimSpace(firstNonEmpty(cfg.Extra["downloadDir"], "/var/lib/imagebuilder/uploads")),
 		buildDiskGiB:            intFromExtra(cfg.Extra, "buildDiskGiB", 0),
+		buildGrowRoot:           boolFromExtra(cfg.Extra, "buildGrowRoot", true),
 		publishToLibrary:        strings.EqualFold(strings.TrimSpace(cfg.Extra["remote.publishTo"]), "content-library"),
 		keepFailedBuild:         boolFromExtra(cfg.Extra, "keepFailedBuild", false),
 		verifyBoot:              boolFromExtra(cfg.Extra, "remote.verifyBoot", false),

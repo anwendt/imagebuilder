@@ -224,3 +224,15 @@ func TestAzureRemoteSettings_RequiredEvidenceNeedsManagedIdentityAndKMSKey(t *te
 		t.Fatalf("validate returned error for complete evidence settings: %v", err)
 	}
 }
+
+func TestAzureNoRootGrowthCustomData(t *testing.T) {
+	decoded, err := base64.StdEncoding.DecodeString(azureNoRootGrowthCustomData())
+	if err != nil {
+		t.Fatalf("customData is not base64: %v", err)
+	}
+	for _, want := range []string{"#cloud-config", "growpart:", "mode: \"off\"", "resize_rootfs: false"} {
+		if !strings.Contains(string(decoded), want) {
+			t.Fatalf("customData missing %q:\n%s", want, decoded)
+		}
+	}
+}
