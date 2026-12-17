@@ -28,6 +28,7 @@ references the old one.
 | [ADR-009](ADR-009-vsphere-build-vm-guard-and-cloud-image-builds.md) | vSphere Build VM Guard and Cloud-Image Remote Builds | Accepted; evidence limitation superseded by ADR-011 |
 | [ADR-010](ADR-010-image-derivation-and-immutable-versions.md) | Image Derivation From Published Base Images and Immutable Versions | Accepted |
 | [ADR-011](ADR-011-controller-published-vm-image-evidence.md) | Guest-Collected, Controller-Published VM Image Evidence | Accepted |
+| [ADR-012](ADR-012-build-versions-and-published-artifact-deletion.md) | SemVer Build Versions and Explicit Deletion of Published Build Artifacts | Accepted |
 
 ## ADR Status Values
 

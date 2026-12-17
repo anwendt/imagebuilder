@@ -51,6 +51,9 @@ type vsphereRemoteBuildInput struct {
 	Evidence                   *v1alpha1.EvidenceSpec
 	ImageVersion               string
 	EvidenceBundleAcknowledged bool
+	// DeletePublishedImage deletes the published library item on cleanup when
+	// it carries this build's marker (ADR-012).
+	DeletePublishedImage bool
 }
 
 type vsphereRemoteBuildState struct {
@@ -313,8 +316,9 @@ func (c *govmomiClient) CleanupRemoteBuild(ctx context.Context, input vsphereRem
 				errs = append(errs, err)
 			}
 		}
-		// An image whose verify boot never passed must not stay consumable.
-		if ref.ImageRef != "" && ref.VerifyBoot == verifyBootPending {
+		// An image whose verify boot never passed must not stay consumable;
+		// a published one goes only when the core asks for it (ADR-012).
+		if ref.ImageRef != "" && (ref.VerifyBoot == verifyBootPending || input.DeletePublishedImage) {
 			if err := c.deleteOwnedLibraryItem(ctx, ref.ImageRef, ref.BuildID); err != nil {
 				errs = append(errs, err)
 			}

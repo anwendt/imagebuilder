@@ -386,6 +386,7 @@ func remoteBuildInputFromProto(req *providerv1.RemoteBuildRequest) RemoteBuildIn
 		ImageVersion:       req.GetImageVersion(),
 
 		EvidenceBundleAcknowledged: req.GetEvidenceBundleAcknowledged(),
+		DeletePublishedImage:       req.GetDeletePublishedImage(),
 	}
 	if evidence := req.GetEvidence(); evidence != nil {
 		out.Evidence = &RemoteEvidencePolicy{

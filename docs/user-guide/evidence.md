@@ -66,7 +66,9 @@ Admission rules for `publisher: controller`:
 
 The logical image version (`subject.version`, or the annotation
 `imagebuilder.io/image-version` when there is no subject) also names the Azure
-gallery version when the ProviderConfig has no `galleryVersion`.
+gallery version when the ProviderConfig has no `galleryVersion`. A build version
+`M.m.p-bNNNNN` (SemVer pre-release, five digits) maps to the gallery version
+`M.m.(p*100000+N)`, e.g. `1.4.0-b00012` → `1.4.12` (ADR-012).
 
 ## Outbox contract
 

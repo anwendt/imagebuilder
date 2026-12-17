@@ -62,6 +62,24 @@ status is stale and must not be treated as the result of the new spec. A
 successfully registered image from an older revision is not automatically
 deleted when a new revision is requested.
 
+## Deleting published images
+
+Published images are immutable and kept when a `VMImage` is deleted. A build
+that should disappear with its `VMImage` (an unpromoted test build) carries the
+annotation `imagebuilder.io/artifact-deletion-policy: Delete`:
+
+```yaml
+metadata:
+  annotations:
+    imagebuilder.io/artifact-deletion-policy: Delete   # Retain (default) | Delete
+```
+
+On deletion the provider then removes the image the build created — the vSphere
+Content Library item that carries the build marker, or the Azure gallery version
+and managed image recorded as owned. Changing the annotation needs no new
+revision, so a promoted build is switched to `Retain` without a rebuild
+(ADR-012).
+
 ## Source Types
 
 | Type | Usage |
