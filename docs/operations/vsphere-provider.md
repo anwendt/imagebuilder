@@ -112,6 +112,7 @@ Optional `extra` keys:
 | `downloadProxy` | empty | Proxy used only to download `cloud-image` sources and to fetch Git provisioner sources (`source.git`), not for vCenter traffic. |
 | `downloadDir` | `/var/lib/imagebuilder/uploads` | Scratch directory for downloaded source images. |
 | `buildDiskGiB` | image default | Grows the first disk of a cloud-image build VM to this size. |
+| `buildGrowRoot` | `true` | `"false"` hands cloud-init `growpart: {mode: off}` and `resize_rootfs: false`, so the root partition keeps its size and the space added by `buildDiskGiB` stays free for a provisioner (for example an LVM layout built into the image). |
 | (evidence) | | `vsphere-template-config-clean` is reported when the published template VM was inspected: all vApp property values and defaults are empty (the definitions stay, `user-data` must exist), and no guestinfo configuration remains. It does not boot a clone. |
 | `requireUserDataProperty` | `true` | The post-publish check fails when the template has no `user-data` vApp property definition, because clones could not receive cloud-init through the OVF environment. Set `"false"` for templates that do not use OVF user-data. |
 | `templateFolder` | none | **Required with `remote.publishTo`.** Absolute inventory path of the folder that receives the published template VM. It must be outside the build folder (which holds `imagebuilder-*` build VMs only). Created below an existing parent when missing. |

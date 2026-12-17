@@ -204,7 +204,7 @@ func (c *govmomiClient) deployCloudImage(ctx context.Context, input vsphereRemot
 		Name:             &name,
 		NetworkMapping:   mapping,
 		PropertyMapping: ovfProperties(map[string]string{
-			"user-data":   ovfUserDataProperty(cloudInitUserData(password)),
+			"user-data":   ovfUserDataProperty(cloudInitUserData(password, c.cfg.buildGrowRoot)),
 			"hostname":    buildVMHostnamePart,
 			"instance-id": name,
 		}),

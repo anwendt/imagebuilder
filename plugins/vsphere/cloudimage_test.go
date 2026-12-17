@@ -34,7 +34,10 @@ func TestDeriveGuestPasswordIsDeterministicPerBuild(t *testing.T) {
 }
 
 func TestCloudInitUserDataSetsRootPasswordOnly(t *testing.T) {
-	ud := cloudInitUserData("S3cretPw")
+	ud := cloudInitUserData("S3cretPw", true)
+	if strings.Contains(ud, "growpart") || strings.Contains(ud, "resize_rootfs") {
+		t.Fatalf("default user-data must leave cloud-init root growth alone:\n%s", ud)
+	}
 	for _, want := range []string{"#cloud-config", "disable_root: false", "ssh_pwauth: false", "name: root", "S3cretPw"} {
 		if !strings.Contains(ud, want) {
 			t.Fatalf("user-data missing %q:\n%s", want, ud)
@@ -131,5 +134,14 @@ func TestSourceFileNameIsSafe(t *testing.T) {
 	}
 	if got := sourceFileName("https://x/..%2f..%2fetc"); strings.Contains(got, "/") || strings.Contains(got, "..") {
 		t.Fatalf("unsafe name %q", got)
+	}
+}
+
+func TestCloudInitUserDataCanDisableRootGrowth(t *testing.T) {
+	ud := cloudInitUserData("S3cretPw", false)
+	for _, want := range []string{"growpart:", "mode: \"off\"", "resize_rootfs: false", "S3cretPw"} {
+		if !strings.Contains(ud, want) {
+			t.Fatalf("user-data missing %q:\n%s", want, ud)
+		}
 	}
 }
