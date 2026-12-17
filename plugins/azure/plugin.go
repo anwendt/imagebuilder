@@ -96,6 +96,7 @@ type config struct {
 	hyperVGeneration   armcompute.HyperVGenerationTypes
 	osState            armcompute.OperatingSystemStateTypes
 	diskSizeGiB        int32
+	buildGrowRoot      bool
 	storageAccountType armcompute.StorageAccountTypes
 	galleryName        string
 	galleryImageName   string
@@ -286,6 +287,7 @@ func (p *Plugin) Init(ctx context.Context, cfg platform.PluginConfig) error {
 		hyperVGeneration:   hyperVGenerationFromExtra(cfg.Extra),
 		osState:            osStateFromExtra(cfg.Extra),
 		diskSizeGiB:        int32FromExtra(cfg.Extra, "diskSizeGiB", 0),
+		buildGrowRoot:      !strings.EqualFold(strings.TrimSpace(cfg.Extra["buildGrowRoot"]), "false"),
 		storageAccountType: storageAccountTypeFromExtra(cfg.Extra),
 		galleryName:        strings.TrimSpace(cfg.Extra["galleryName"]),
 		galleryImageName:   strings.TrimSpace(cfg.Extra["galleryImageName"]),
