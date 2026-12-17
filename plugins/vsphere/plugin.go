@@ -527,6 +527,8 @@ type govmomiClient struct {
 	vc          *govmomi.Client
 	finder      *find.Finder
 	fileManager *object.FileManager
+	// ensureSession re-logs in when vCenter expired the session.
+	ensureSession func(ctx context.Context) error
 }
 
 func newGovmomiClient(ctx context.Context, cfg config) (client, error) {
@@ -567,12 +569,21 @@ func newGovmomiClient(ctx context.Context, cfg config) (client, error) {
 	if err := vc.Login(ctx, u.User); err != nil {
 		return nil, fmt.Errorf("login to vCenter: %w", err)
 	}
+	// vCenter expires idle sessions; log in again instead of failing forever.
+	vimClient.RoundTripper = newReloginRoundTripper(vimClient.RoundTripper, func(ctx context.Context) error {
+		return vc.SessionManager.Login(ctx, u.User)
+	}, slog.Default().With(slog.String("plugin", "vsphere")))
 	finder := find.NewFinder(vc.Client, true)
+	sessionLog := slog.Default().With(slog.String("plugin", "vsphere"))
+	ensure := func(ctx context.Context) error { return ensureSession(ctx, vc.SessionManager, u.User, sessionLog) }
+	// The provider lives for weeks; keep the session valid in the background.
+	go keepSessionAlive(context.WithoutCancel(ctx), ensure, sessionLog)
 	return &govmomiClient{
-		cfg:         cfg,
-		vc:          vc,
-		finder:      finder,
-		fileManager: object.NewFileManager(vc.Client),
+		cfg:           cfg,
+		vc:            vc,
+		finder:        finder,
+		fileManager:   object.NewFileManager(vc.Client),
+		ensureSession: ensure,
 	}, nil
 }
 
@@ -982,8 +993,15 @@ func (c *govmomiClient) Cleanup(ctx context.Context, metadata map[string]string)
 }
 
 func (c *govmomiClient) HealthCheck(ctx context.Context) error {
+	if c.ensureSession != nil {
+		if err := c.ensureSession(ctx); err != nil {
+			slog.Default().Error("vSphere session check failed", slog.String("plugin", "vsphere"), slog.String("error", err.Error()))
+			return fmt.Errorf("vSphere session: %w", err)
+		}
+	}
 	_, _, err := c.resolveDatastore(ctx, c.cfg.datacenter, c.cfg.datastore)
 	if err != nil {
+		slog.Default().Error("vSphere health check failed", slog.String("plugin", "vsphere"), slog.String("error", err.Error()))
 		return fmt.Errorf("resolve vSphere datastore: %w", err)
 	}
 	return nil
