@@ -65,6 +65,7 @@ The `ProviderConfig` uses `region` as the Azure image location and the following
 | `osState` | no | `generalized` or `specialized`; defaults to `generalized`. |
 | `storageAccountType` | no | Managed image disk type; defaults to `Standard_LRS`. |
 | `diskSizeGiB` | no | Optional OS disk size override. |
+| `buildGrowRoot` | no | Default `true`. `"false"` gives the remote build VM cloud-config customData with `growpart: {mode: off}` and `resize_rootfs: false`, so the space added by `diskSizeGiB` stays free behind the root partition for a provisioner (for example an LVM layout built into the image). |
 | `remote.vmSize` | no | Temporary VM size for remote builds with provisioners; defaults to `Standard_B2s`. |
 | `remote.networkInterfaceId` | only for remote provisioners or SSH guest access | Existing NIC resource ID attached to the temporary build VM. |
 | `remote.managedIdentityId` | for required evidence with `publisher: provider` | User-assigned managed identity attached to the temporary build VM for registry and KMS access. Not used with `publisher: controller`. |
