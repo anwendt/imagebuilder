@@ -418,7 +418,7 @@ test-e2e-windows-cloudbase: ## Run opt-in live Windows ISO Cloudbase-Init/Syspre
 	IMAGEBUILDER_WINDOWS_E2E=1 $(GO) test ./pkg/builder -run TestQEMUISOBackend_WindowsCloudbaseInitSysprep_E2E -count=1 -v -timeout=4h
 
 test-vsphere-simulator: ## Run opt-in vSphere provider test against govmomi simulator
-	IMAGEBUILDER_VSPHERE_SIMULATOR_TESTS=1 $(GO) test ./plugins/vsphere -run TestGovmomiClientUploadCleanupWithSimulator -count=1 -v
+	IMAGEBUILDER_VSPHERE_SIMULATOR_TESTS=1 $(GO) test ./plugins/vsphere -run "TestGovmomiClientUploadCleanupWithSimulator|TestSimulatorSessionExpiryTriggersRelogin" -count=1 -v
 
 lint: ## Run golangci-lint
 	golangci-lint run ./...
