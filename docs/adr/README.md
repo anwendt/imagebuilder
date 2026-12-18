@@ -30,6 +30,7 @@ references the old one.
 | [ADR-011](ADR-011-controller-published-vm-image-evidence.md) | Guest-Collected, Controller-Published VM Image Evidence | Accepted |
 | [ADR-012](ADR-012-build-versions-and-published-artifact-deletion.md) | SemVer Build Versions and Explicit Deletion of Published Build Artifacts | Accepted |
 | [ADR-013](ADR-013-promoted-name-by-in-place-rename.md) | Promoted Image Name by In-Place Rename of the Published Image | Accepted |
+| [ADR-014](ADR-014-vsphere-hardware-version-upgrade.md) | vSphere Cloud-Image Hardware Version Upgrade | Accepted |
 
 ## ADR Status Values
 

@@ -918,6 +918,13 @@ func (c *govmomiClient) doneState(input vsphereRemoteBuildInput, ref vsphereRemo
 	if ref.EvidenceSHA256 != "" {
 		state.Hygiene.Checks = append(state.Hygiene.Checks, "vsphere-evidence-outbox-retrieved")
 	}
+	if ref.HardwareVersion != "" {
+		state.Message += " (hardware version " + ref.HardwareVersion + ")"
+		state.Hygiene.Checks = append(state.Hygiene.Checks, "vsphere-hardware-version-"+ref.HardwareVersion)
+		if state.Image != nil {
+			state.Image.Tags["imagebuilder.io/hardware-version"] = ref.HardwareVersion
+		}
+	}
 	return state, nil
 }
 
@@ -1072,6 +1079,8 @@ type vsphereRemoteOperationRef struct {
 	VerifyBoot        string
 	CredentialRevoked bool
 	TemplateVerified  bool
+	// HardwareVersion is the virtual hardware version of the build VM (ADR-014).
+	HardwareVersion string
 }
 
 func (r vsphereRemoteOperationRef) String() string {
@@ -1099,6 +1108,9 @@ func (r vsphereRemoteOperationRef) String() string {
 	}
 	if r.TemplateVerified {
 		values.Set("templateVerified", "true")
+	}
+	if r.HardwareVersion != "" {
+		values.Set("hardwareVersion", r.HardwareVersion)
 	}
 	u := url.URL{Scheme: "vsphere", Host: "remote-build", Path: "/" + r.BuildID, RawQuery: values.Encode()}
 	return u.String()
@@ -1134,6 +1146,7 @@ func parseVSphereRemoteOperationRef(value string) (vsphereRemoteOperationRef, er
 
 		CredentialRevoked: u.Query().Get("credentialRevoked") == "true",
 		TemplateVerified:  u.Query().Get("templateVerified") == "true",
+		HardwareVersion:   u.Query().Get("hardwareVersion"),
 	}, nil
 }
 
