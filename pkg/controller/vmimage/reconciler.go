@@ -156,7 +156,11 @@ func (r *VMImageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 		return r.reconcileUploading(ctx, img, log)
 	case v1alpha1.PhaseReady, v1alpha1.PhaseFailed:
-		// Terminal states remain stable until spec.build.revision changes.
+		// Terminal states remain stable until spec.build.revision changes;
+		// only a promotion (promoted-name annotation, ADR-013) is applied.
+		if img.Status.Phase == v1alpha1.PhaseReady {
+			return r.reconcilePromotedName(ctx, img, log)
+		}
 		return ctrl.Result{}, nil
 	default:
 		return ctrl.Result{}, fmt.Errorf("unknown phase %q", img.Status.Phase)

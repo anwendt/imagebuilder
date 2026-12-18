@@ -474,6 +474,7 @@ func (p *Plugin) ReconcileRemoteBuild(ctx context.Context, req *platform.RemoteB
 		ImageVersion:               req.ImageVersion,
 		EvidenceBundleAcknowledged: req.EvidenceBundleAcknowledged,
 		DeletePublishedImage:       req.DeletePublishedImage,
+		PublishedName:              req.PublishedName,
 	})
 	if err != nil {
 		return nil, providererrors.Classify(err)
