@@ -521,3 +521,43 @@ func requireEventReason(t *testing.T, recorder *record.FakeRecorder, reason stri
 		}
 	}
 }
+
+// ADR-016: a provider that waits for a shared resource answers Pending; the
+// image stays Building with a Queued condition and leaves it once the build runs.
+func TestCoreE2E_RemoteBuildQueuedWhileProviderWaits(t *testing.T) {
+	img := remoteE2EImage("core-e2e-remote-queued")
+	provider := &fakeRemoteBuildPlugin{
+		fakeRegistryPlugin: fakeRegistryPlugin{name: "aws"},
+		result: &platform.RemoteBuildResult{
+			Phase:   platform.RemoteBuildPhasePending,
+			Message: "Queued: waiting for build VM imagebuilder-other",
+		},
+	}
+	r, c, _ := remoteE2EReconciler(t, img, provider)
+	reconcileNoError(t, r, img.Name)
+	reconcileNoError(t, r, img.Name)
+	reconcileNoError(t, r, img.Name)
+
+	queued := getE2EImage(t, c, img.Name)
+	if queued.Status.Phase == v1alpha1.PhaseFailed {
+		t.Fatal("a queued build must not fail")
+	}
+	if conditionReason(queued, "Queued") != "RemoteBuildQueued" {
+		t.Fatalf("conditions = %+v", queued.Status.Conditions)
+	}
+	if queued.Status.RemoteBuildRef != nil {
+		t.Fatalf("a queued build has no operation ref yet: %v", *queued.Status.RemoteBuildRef)
+	}
+
+	provider.result = &platform.RemoteBuildResult{OperationRef: "provider://remote/q", Phase: platform.RemoteBuildPhaseBooting, Message: "deployed"}
+	reconcileNoError(t, r, img.Name)
+	running := getE2EImage(t, c, img.Name)
+	for _, cond := range running.Status.Conditions {
+		if cond.Type == "Queued" && cond.Status != metav1.ConditionFalse {
+			t.Fatalf("Queued must be cleared once the build runs: %+v", cond)
+		}
+	}
+	if running.Status.RemoteBuildRef == nil || *running.Status.RemoteBuildRef != "provider://remote/q" {
+		t.Fatal("operation ref must be stored after the queue")
+	}
+}

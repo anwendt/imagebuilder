@@ -32,6 +32,7 @@ references the old one.
 | [ADR-013](ADR-013-promoted-name-by-in-place-rename.md) | Promoted Image Name by In-Place Rename of the Published Image | Accepted |
 | [ADR-014](ADR-014-vsphere-hardware-version-upgrade.md) | vSphere Cloud-Image Hardware Version Upgrade | Accepted |
 | [ADR-015](ADR-015-idempotent-remote-build-start.md) | Idempotent Remote Build Start per Build ID | Accepted |
+| [ADR-016](ADR-016-queue-builds-sharing-the-build-address.md) | Queue vSphere Builds That Share the Build Address | Accepted |
 
 ## ADR Status Values
 

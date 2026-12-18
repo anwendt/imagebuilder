@@ -165,6 +165,15 @@ func (c *govmomiClient) deployCloudImage(ctx context.Context, input vsphereRemot
 	if err != nil {
 		return nil, err
 	}
+	// ADR-016: all build VMs share one build address; wait while another build VM runs.
+	if holder, err := c.activeBuildVM(ctx, finder, name); err != nil {
+		return nil, err
+	} else if holder != "" {
+		return &vsphereRemoteBuildState{
+			Phase:   platform.RemoteBuildPhasePending,
+			Message: "Queued: waiting for build VM " + holder + " to finish (one build at a time on the build network)",
+		}, nil
+	}
 	ref := vsphereRemoteOperationRef{BuildID: input.BuildID, VMName: name}
 	// A leftover VM of an interrupted earlier attempt of this very build is
 	// removed first; the guard only lets provider-owned build VMs through.

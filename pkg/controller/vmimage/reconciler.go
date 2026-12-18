@@ -1962,7 +1962,16 @@ func gitAuthPasswordKey(ref *v1alpha1.GitProvisionerAuthSecretRef) string {
 func updateRemoteSteps(img *v1alpha1.VMImage, result *platform.RemoteBuildResult) {
 	reason := "RemoteBuildProgress"
 	message := remoteBuildMessage(result)
+	// A provider that waits for a shared resource answers Pending (ADR-016):
+	// the build is queued, not failed.
+	if result.Phase == platform.RemoteBuildPhasePending {
+		setStep(img, "Build", "Pending", "RemoteBuildQueued", message, "")
+		setCondition(img, "Queued", metav1.ConditionTrue, "RemoteBuildQueued", message)
+	} else if hasCondition(img, "Queued", metav1.ConditionTrue) {
+		setCondition(img, "Queued", metav1.ConditionFalse, "RemoteBuildStarted", "Remote build left the queue")
+	}
 	switch result.Phase {
+	case platform.RemoteBuildPhasePending:
 	case platform.RemoteBuildPhaseBooting:
 		setStep(img, "Build", "Running", reason, message, "")
 		setStep(img, "Boot", "Running", "RemoteGuestBooting", message, "")
@@ -2093,6 +2102,15 @@ func hasGeneratedGuestCredentials(img *v1alpha1.VMImage) bool {
 	return img.Spec.Build.GuestAccess != nil &&
 		img.Spec.Build.GuestAccess.Credentials != nil &&
 		img.Spec.Build.GuestAccess.Credentials.Generate != nil
+}
+
+func hasCondition(img *v1alpha1.VMImage, condType string, status metav1.ConditionStatus) bool {
+	for _, c := range img.Status.Conditions {
+		if c.Type == condType && c.Status == status {
+			return true
+		}
+	}
+	return false
 }
 
 func setCondition(img *v1alpha1.VMImage, condType string, status metav1.ConditionStatus, reason, msg string) {

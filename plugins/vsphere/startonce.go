@@ -3,6 +3,8 @@ package vsphere
 import (
 	"sync"
 	"time"
+
+	"github.com/anwendt/imagebuilder/pkg/plugin/platform"
 )
 
 // ADR-015: the operator can call ReconcileRemoteBuild for the same build twice
@@ -62,6 +64,10 @@ func startOnce(buildID string, start func() (*vsphereRemoteBuildState, error)) (
 	state, err := start()
 	if err != nil {
 		return nil, err
+	}
+	if state.Phase == platform.RemoteBuildPhasePending {
+		// Queued: nothing was started yet, the next call tries again.
+		return state, nil
 	}
 	cp := *state
 	e.state = &cp
