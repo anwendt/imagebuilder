@@ -80,6 +80,29 @@ and managed image recorded as owned. Changing the annotation needs no new
 revision, so a promoted build is switched to `Retain` without a rebuild
 (ADR-012).
 
+## Promoting a build (published name)
+
+A build version (`1.4.0-b00088`) becomes a release without a rebuild. To let
+administrators tell promoted images from temporary build images, the promotion
+sets the annotation `imagebuilder.io/promoted-name` next to
+`artifact-deletion-policy: Retain` (ADR-013):
+
+```yaml
+metadata:
+  annotations:
+    imagebuilder.io/artifact-deletion-policy: Retain
+    imagebuilder.io/promoted-name: ubuntu-2604-base-v1-4-0-vsphere-fci-c042
+```
+
+On vSphere the Content Library item of the finished build is renamed in place
+(item id, content and build marker unchanged). The rename is idempotent and is
+refused, never overwritten, when another item already has the name. Result:
+`status.promotedName` and the condition `PromotedNameApplied` (`True`, or `False`
+with reason `PublishedNameConflict`, `PublishedNameInvalid`,
+`PublishedItemMissing` or `PublishedNameNotApplicable`). Azure keeps its SemVer
+gallery version and reports `PublishedNameNotApplicable`. The annotation needs no
+new revision and never triggers a rebuild.
+
 ## Source Types
 
 | Type | Usage |

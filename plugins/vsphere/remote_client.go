@@ -54,6 +54,9 @@ type vsphereRemoteBuildInput struct {
 	// DeletePublishedImage deletes the published library item on cleanup when
 	// it carries this build's marker (ADR-012).
 	DeletePublishedImage bool
+	// PublishedName renames the published library item of a finished build
+	// (promotion, ADR-013).
+	PublishedName string
 }
 
 type vsphereRemoteBuildState struct {
@@ -68,6 +71,18 @@ type vsphereRemoteBuildState struct {
 }
 
 func (c *govmomiClient) ReconcileRemoteBuild(ctx context.Context, input vsphereRemoteBuildInput) (*vsphereRemoteBuildState, error) {
+	if input.PublishedName != "" {
+		// Promotion of a finished build: only the library item is touched, no
+		// source, network or provisioner handling (ADR-013).
+		ref, err := parseVSphereRemoteOperationRef(input.OperationRef)
+		if err != nil {
+			return nil, err
+		}
+		if ref.ImageRef == "" || ref.VerifyBoot == verifyBootPending {
+			return nil, providererrors.Terminal(fmt.Errorf("PublishedNameNotApplicable: build %s has no finished published image", ref.BuildID))
+		}
+		return c.promoteDone(ctx, input, ref)
+	}
 	expandedInput, cleanup, err := c.expandVSphereRemoteProvisioners(ctx, input)
 	if err != nil {
 		return nil, err

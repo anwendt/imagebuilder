@@ -140,6 +140,11 @@ message RemoteBuildRequest {
   // the core when a VMImage with imagebuilder.io/artifact-deletion-policy:
   // Delete is deleted (ADR-012). Default false keeps published images.
   bool delete_published_image = 23;
+  // published_name asks ReconcileRemoteBuild, for an already finished build, to
+  // give the published image this name (promotion, ADR-013). Providers that
+  // cannot or need not rename ignore it and return the unchanged image name;
+  // the core then records that the name was not applied. Empty means no rename.
+  string published_name = 24;
 }
 
 message RemoteEvidencePolicy {

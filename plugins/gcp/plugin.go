@@ -353,6 +353,9 @@ func (p *Plugin) HealthCheck(ctx context.Context) error {
 // ReconcileRemoteBuild performs idempotent custom-image creation from existing
 // GCP images or snapshots. Guest provisioners remain a local-build concern.
 func (p *Plugin) ReconcileRemoteBuild(ctx context.Context, req *platform.RemoteBuildRequest) (*platform.RemoteBuildResult, error) {
+	if req != nil && req.PublishedName != "" {
+		return nil, providererrors.PublishedNameNotApplicable("gcp")
+	}
 	if req == nil || req.BuildID == "" {
 		return nil, fmt.Errorf("gcp plugin: remote build request and build ID are required")
 	}

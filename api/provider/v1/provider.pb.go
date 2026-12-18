@@ -215,8 +215,13 @@ type RemoteBuildRequest struct {
 	// the core when a VMImage with imagebuilder.io/artifact-deletion-policy:
 	// Delete is deleted (ADR-012). Default false keeps published images.
 	DeletePublishedImage bool `protobuf:"varint,23,opt,name=delete_published_image,json=deletePublishedImage,proto3" json:"delete_published_image,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// published_name asks ReconcileRemoteBuild, for an already finished build, to
+	// give the published image this name (promotion, ADR-013). Providers that
+	// cannot or need not rename ignore it and return the unchanged image name;
+	// the core then records that the name was not applied. Empty means no rename.
+	PublishedName string `protobuf:"bytes,24,opt,name=published_name,json=publishedName,proto3" json:"published_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RemoteBuildRequest) Reset() {
@@ -408,6 +413,13 @@ func (x *RemoteBuildRequest) GetDeletePublishedImage() bool {
 		return x.DeletePublishedImage
 	}
 	return false
+}
+
+func (x *RemoteBuildRequest) GetPublishedName() string {
+	if x != nil {
+		return x.PublishedName
+	}
+	return ""
 }
 
 type RemoteEvidencePolicy struct {
@@ -2293,7 +2305,7 @@ const file_provider_proto_rawDesc = "" +
 	"\x10protocol_version\x18\x05 \x01(\tR\x0fprotocolVersion\x12\x1f\n" +
 	"\vbuild_modes\x18\x06 \x03(\tR\n" +
 	"buildModes\x12,\n" +
-	"\x12upload_resume_mode\x18\x14 \x01(\tR\x10uploadResumeMode\"\x83\t\n" +
+	"\x12upload_resume_mode\x18\x14 \x01(\tR\x10uploadResumeMode\"\xaa\t\n" +
 	"\x12RemoteBuildRequest\x12\x19\n" +
 	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12#\n" +
 	"\roperation_ref\x18\x02 \x01(\tR\foperationRef\x12\x1d\n" +
@@ -2322,7 +2334,8 @@ const file_provider_proto_rawDesc = "" +
 	"\bevidence\x18\x14 \x01(\v2..imagebuilder.provider.v1.RemoteEvidencePolicyR\bevidence\x12@\n" +
 	"\x1cevidence_bundle_acknowledged\x18\x15 \x01(\bR\x1aevidenceBundleAcknowledged\x12#\n" +
 	"\rimage_version\x18\x16 \x01(\tR\fimageVersion\x124\n" +
-	"\x16delete_published_image\x18\x17 \x01(\bR\x14deletePublishedImage\x1a7\n" +
+	"\x16delete_published_image\x18\x17 \x01(\bR\x14deletePublishedImage\x12%\n" +
+	"\x0epublished_name\x18\x18 \x01(\tR\rpublishedName\x1a7\n" +
 	"\tTagsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xcc\x02\n" +

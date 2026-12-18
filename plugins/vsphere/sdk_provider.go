@@ -368,6 +368,7 @@ func vspherePlatformRemoteBuildRequest(input sdk.RemoteBuildInput) *platform.Rem
 		ImageVersion:               input.ImageVersion,
 		EvidenceBundleAcknowledged: input.EvidenceBundleAcknowledged,
 		DeletePublishedImage:       input.DeletePublishedImage,
+		PublishedName:              input.PublishedName,
 	}
 	for _, provisioner := range input.Provisioners {
 		req.Provisioners = append(req.Provisioners, v1alpha1.ProvisionerSpec{
