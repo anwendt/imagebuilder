@@ -119,7 +119,9 @@ func (c *govmomiClient) ReconcileRemoteBuild(ctx context.Context, input vsphereR
 		return c.doneState(input, ref)
 	}
 	if ref.VMRef == "" {
-		return c.cloneRemoteSource(ctx, input)
+		return startOnce(input.BuildID, func() (*vsphereRemoteBuildState, error) {
+			return c.cloneRemoteSource(ctx, input)
+		})
 	}
 	vm := object.NewVirtualMachine(c.vc.Client, types.ManagedObjectReference{Type: "VirtualMachine", Value: ref.VMRef})
 	if err := c.requireOwnedBuildVM(ctx, vm); err != nil {
@@ -318,6 +320,7 @@ func (c *govmomiClient) CleanupRemoteBuild(ctx context.Context, input vsphereRem
 	if ref.BuildID == "" {
 		ref.BuildID = input.BuildID
 	}
+	forgetStart(firstNonEmpty(ref.BuildID, input.BuildID))
 	if ref.VMName == "" && input.BuildID != "" {
 		ref.VMName = buildVMName(input.ImageName, input.BuildID)
 	}
