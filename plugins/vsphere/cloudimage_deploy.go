@@ -227,6 +227,13 @@ func (c *govmomiClient) deployCloudImage(ctx context.Context, input vsphereRemot
 	}
 	ref.VMRef = moref.Value
 	vm := object.NewVirtualMachine(c.vc.Client, *moref)
+	// ADR-014: the cloud OVA is vmx-10; raise it before anything else touches the VM.
+	hwVersion, err := c.upgradeBuildVMHardware(ctx, vm, rp, host)
+	if err != nil {
+		_ = c.destroyOwnedBuildVM(ctx, vm)
+		return nil, err
+	}
+	ref.HardwareVersion = hwVersion
 	if c.cfg.buildCPUs > 0 || c.cfg.buildMemoryMiB > 0 {
 		spec := types.VirtualMachineConfigSpec{}
 		if c.cfg.buildCPUs > 0 {
@@ -253,7 +260,7 @@ func (c *govmomiClient) deployCloudImage(ctx context.Context, input vsphereRemot
 	return &vsphereRemoteBuildState{
 		OperationRef: ref.String(),
 		Phase:        platform.RemoteBuildPhaseBooting,
-		Message:      "vSphere cloud image deployed as build VM",
+		Message:      "vSphere cloud image deployed as build VM (hardware version " + hwVersion + ")",
 	}, nil
 }
 

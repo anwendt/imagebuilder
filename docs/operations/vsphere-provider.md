@@ -97,6 +97,7 @@ Optional `extra` keys:
 | `host` | empty | ESXi host for imports that require host placement. |
 | `network` | OVF default | Target vSphere network for OVF network mappings. |
 | `ovfNetworkName` | empty | OVF network name to map when the descriptor has no discoverable network section. |
+| `hardwareVersion` | highest all hosts support | Virtual hardware version the cloud-image build VM is upgraded to (`vmx-19` or `19`). Default: the highest version every host of the target compute resource (or the configured `host`) supports. Builds fail with `HardwareVersionTooLow` below `vmx-15`. See ADR-014. |
 | `uploadPathPrefix` | `imagebuilder` | Datastore folder prefix for staged artifacts. |
 | `diskProvisioning` | `thin` | OVF import disk provisioning mode. |
 | `deployment` | empty | OVF deployment option. |
