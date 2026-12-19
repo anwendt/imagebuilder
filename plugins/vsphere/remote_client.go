@@ -846,6 +846,10 @@ func (c *govmomiClient) finishRemoteVM(ctx context.Context, vm *object.VirtualMa
 			return nil, fmt.Errorf("wait for vSphere remote VM shutdown: %w", err)
 		}
 	}
+	if err := c.ensureDiskEnableUUID(ctx, vm); err != nil {
+		_ = c.cleanupVSphereRemoteVM(ctx, ref)
+		return nil, err
+	}
 	templateVerified := false
 	if input.SourceType == "cloud-image" {
 		if err := c.scrubBuildConfig(ctx, vm); err != nil {

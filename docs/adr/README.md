@@ -33,6 +33,7 @@ references the old one.
 | [ADR-014](ADR-014-vsphere-hardware-version-upgrade.md) | vSphere Cloud-Image Hardware Version Upgrade | Accepted |
 | [ADR-015](ADR-015-idempotent-remote-build-start.md) | Idempotent Remote Build Start per Build ID | Accepted |
 | [ADR-016](ADR-016-queue-builds-sharing-the-build-address.md) | Queue vSphere Builds That Share the Build Address | Accepted |
+| [ADR-017](ADR-017-vsphere-disk-enable-uuid.md) | vSphere Build VMs Carry disk.EnableUUID=TRUE | Accepted |
 
 ## ADR Status Values
 
