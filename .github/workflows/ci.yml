@@ -192,7 +192,7 @@ jobs:
       - name: Run gosec SARIF
         run: |
           mapfile -t directories < <(go list -f '{{.Dir}}' ./... | grep -v '/templates/')
-          go run github.com/securego/gosec/v2/cmd/gosec@v2.26.1 \
+          go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 \
             -exclude-generated \
             -fmt sarif \
             -out gosec.sarif \
