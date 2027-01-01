@@ -1,6 +1,6 @@
 module github.com/yourorg/imagebuilder-provider-example
 
-go 1.26.12
+go 1.27.5
 
 require github.com/anwendt/imagebuilder v0.0.0
 
