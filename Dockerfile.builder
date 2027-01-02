@@ -28,7 +28,11 @@ FROM debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b50
 
 RUN apt-get update \
     && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends ca-certificates genisoimage openssh-client qemu-system-x86 qemu-utils tar \
+    && apt-get install -y --no-install-recommends ca-certificates genisoimage openssh-client qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils tar \
+    && test -r /usr/share/qemu-efi-aarch64/QEMU_EFI.fd \
+    # Debian's firmware package includes a public enrollment example private
+    # key. The builder uses no Secure Boot enrollment fixtures; do not ship it.
+    && rm -f /usr/share/qemu-efi-aarch64/PkKek-1-snakeoil.key \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 65532 --home-dir /workspace --shell /usr/sbin/nologin nonroot
 

@@ -84,6 +84,8 @@ depends on:
 - gitleaks secret scanning
 - Helm chart lint/render
 - Trivy container image scan
+- real ARM64 Linux ISO boot in both AMD64 and ARM64 builder images, including
+  supplementary media and target-disk I/O (see [ARM64 builds](../operations/arm64-builds.md))
 
 Branch protection also requires `Analyze (go)`, `Analyze (python)` and
 `Analyze (actions)` from CodeQL. All four checks must pass. The CI image

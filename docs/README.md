@@ -42,6 +42,7 @@ review is pinned to v0.6.16 / `1b8b357` (2027-01-02).
 
 | Document | Description |
 |---|---|
+| [Local ARM64 Builds](operations/arm64-builds.md) | Packaged QEMU/UEFI defaults, ISO media and executable boot gate |
 | [Operator Operations Guide](operations/operator.md) | Deployment, flags, scheduling, metrics, webhooks, cleanup |
 | [Evidence Publisher](operations/evidence-publisher.md) | Chart values, flags, secrets, RBAC, troubleshooting of the ADR-011 publication Job |
 | [Production Readiness](operations/production-readiness.md) | Release images, policy flags, CI gates, and rollout checklist |
