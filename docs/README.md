@@ -28,6 +28,7 @@ review is pinned to v0.6.16 / `1b8b357` (2027-01-02).
 | Document | Description |
 |---|---|
 | [Quickstart](getting-started/quickstart.md) | Install, test, and validate the operator in a cluster |
+| [Ubuntu through vRA](../examples/argocd/vsphere-ubuntu-vra/README.md) | Production-derived vSphere golden image, Content Library promotion, vRA image mapping and guest checks |
 
 ## User Guide
 

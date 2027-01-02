@@ -66,6 +66,7 @@ tooling is required.
 - [Architecture diagrams](docs/architecture/diagrams.md)
 - [ADRs](docs/adr/README.md)
 - [Code/documentation audit](docs/architecture/implementation-audit.md)
+- [Production-derived Ubuntu/vSphere/vRA example](examples/argocd/vsphere-ubuntu-vra/README.md)
 
 ## Quick Install
 
