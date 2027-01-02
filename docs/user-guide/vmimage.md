@@ -62,6 +62,47 @@ status is stale and must not be treated as the result of the new spec. A
 successfully registered image from an older revision is not automatically
 deleted when a new revision is requested.
 
+## Deleting published images
+
+Published images are immutable and kept when a `VMImage` is deleted. A build
+that should disappear with its `VMImage` (an unpromoted test build) carries the
+annotation `imagebuilder.io/artifact-deletion-policy: Delete`:
+
+```yaml
+metadata:
+  annotations:
+    imagebuilder.io/artifact-deletion-policy: Delete   # Retain (default) | Delete
+```
+
+On deletion the provider then removes the image the build created — the vSphere
+Content Library item that carries the build marker, or the Azure gallery version
+and managed image recorded as owned. Changing the annotation needs no new
+revision, so a promoted build is switched to `Retain` without a rebuild
+(ADR-012).
+
+## Promoting a build (published name)
+
+A build version (`1.4.0-b00088`) becomes a release without a rebuild. To let
+administrators tell promoted images from temporary build images, the promotion
+sets the annotation `imagebuilder.io/promoted-name` next to
+`artifact-deletion-policy: Retain` (ADR-013):
+
+```yaml
+metadata:
+  annotations:
+    imagebuilder.io/artifact-deletion-policy: Retain
+    imagebuilder.io/promoted-name: ubuntu-2604-base-v1-4-0-vsphere-fci-c042
+```
+
+On vSphere the Content Library item of the finished build is renamed in place
+(item id, content and build marker unchanged). The rename is idempotent and is
+refused, never overwritten, when another item already has the name. Result:
+`status.promotedName` and the condition `PromotedNameApplied` (`True`, or `False`
+with reason `PublishedNameConflict`, `PublishedNameInvalid`,
+`PublishedItemMissing` or `PublishedNameNotApplicable`). Azure keeps its SemVer
+gallery version and reports `PublishedNameNotApplicable`. The annotation needs no
+new revision and never triggers a rebuild.
+
 ## Source Types
 
 | Type | Usage |

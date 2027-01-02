@@ -156,7 +156,11 @@ func (r *VMImageReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		}
 		return r.reconcileUploading(ctx, img, log)
 	case v1alpha1.PhaseReady, v1alpha1.PhaseFailed:
-		// Terminal states remain stable until spec.build.revision changes.
+		// Terminal states remain stable until spec.build.revision changes;
+		// only a promotion (promoted-name annotation, ADR-013) is applied.
+		if img.Status.Phase == v1alpha1.PhaseReady {
+			return r.reconcilePromotedName(ctx, img, log)
+		}
 		return ctrl.Result{}, nil
 	default:
 		return ctrl.Result{}, fmt.Errorf("unknown phase %q", img.Status.Phase)
@@ -1611,7 +1615,7 @@ func (r *VMImageReconciler) reconcileDelete(ctx context.Context, img *v1alpha1.V
 
 	if buildMode(img) == v1alpha1.BuildModeRemote {
 		r.cleanupEvidencePublication(ctx, img)
-		if err := r.cleanupRemoteBuild(ctx, img); err != nil {
+		if err := r.cleanupRemoteBuildWithPolicy(ctx, img, img.DeletesPublishedArtifacts()); err != nil {
 			return ctrl.Result{}, fmt.Errorf("cleanup remote build during deletion: %w", err)
 		}
 	} else if img.Status.Phase == v1alpha1.PhaseUploading {
@@ -1710,6 +1714,13 @@ func (r *VMImageReconciler) cleanupLocalUpload(ctx context.Context, img *v1alpha
 }
 
 func (r *VMImageReconciler) cleanupRemoteBuild(ctx context.Context, img *v1alpha1.VMImage) error {
+	return r.cleanupRemoteBuildWithPolicy(ctx, img, false)
+}
+
+// cleanupRemoteBuildWithPolicy runs the provider cleanup; deletePublished is
+// true only while a VMImage with artifact-deletion-policy Delete is deleted
+// (ADR-012), so build-time cleanups never touch published images.
+func (r *VMImageReconciler) cleanupRemoteBuildWithPolicy(ctx context.Context, img *v1alpha1.VMImage, deletePublished bool) error {
 	if buildMode(img) != v1alpha1.BuildModeRemote || len(img.Spec.Targets) != 1 {
 		return nil
 	}
@@ -1739,6 +1750,7 @@ func (r *VMImageReconciler) cleanupRemoteBuild(ctx context.Context, img *v1alpha
 		return cleanupErr
 	}
 	req := remoteBuildRequest(img, target)
+	req.DeletePublishedImage = deletePublished
 	if err := cleanupPlugin.CleanupRemoteBuild(ctx, req); err != nil {
 		cleanupErr := fmt.Errorf("provider remote cleanup: %w", err)
 		r.markCleanupFailure(ctx, img, "remote-build", "RemoteBuildCleanupFailed", cleanupErr)
@@ -1950,7 +1962,16 @@ func gitAuthPasswordKey(ref *v1alpha1.GitProvisionerAuthSecretRef) string {
 func updateRemoteSteps(img *v1alpha1.VMImage, result *platform.RemoteBuildResult) {
 	reason := "RemoteBuildProgress"
 	message := remoteBuildMessage(result)
+	// A provider that waits for a shared resource answers Pending (ADR-016):
+	// the build is queued, not failed.
+	if result.Phase == platform.RemoteBuildPhasePending {
+		setStep(img, "Build", "Pending", "RemoteBuildQueued", message, "")
+		setCondition(img, "Queued", metav1.ConditionTrue, "RemoteBuildQueued", message)
+	} else if hasCondition(img, "Queued", metav1.ConditionTrue) {
+		setCondition(img, "Queued", metav1.ConditionFalse, "RemoteBuildStarted", "Remote build left the queue")
+	}
 	switch result.Phase {
+	case platform.RemoteBuildPhasePending:
 	case platform.RemoteBuildPhaseBooting:
 		setStep(img, "Build", "Running", reason, message, "")
 		setStep(img, "Boot", "Running", "RemoteGuestBooting", message, "")
@@ -2081,6 +2102,15 @@ func hasGeneratedGuestCredentials(img *v1alpha1.VMImage) bool {
 	return img.Spec.Build.GuestAccess != nil &&
 		img.Spec.Build.GuestAccess.Credentials != nil &&
 		img.Spec.Build.GuestAccess.Credentials.Generate != nil
+}
+
+func hasCondition(img *v1alpha1.VMImage, condType string, status metav1.ConditionStatus) bool {
+	for _, c := range img.Status.Conditions {
+		if c.Type == condType && c.Status == status {
+			return true
+		}
+	}
+	return false
 }
 
 func setCondition(img *v1alpha1.VMImage, condType string, status metav1.ConditionStatus, reason, msg string) {

@@ -67,6 +67,7 @@ type config struct {
 	host                    string
 	network                 string
 	ovfNetworkName          string
+	hardwareVersion         string
 	diskProvisioning        string
 	deployment              string
 	ipAllocationPolicy      string
@@ -168,6 +169,7 @@ func (p *Plugin) Init(ctx context.Context, cfg platform.PluginConfig) error {
 		host:                    strings.TrimSpace(cfg.Extra["host"]),
 		network:                 strings.TrimSpace(cfg.Extra["network"]),
 		ovfNetworkName:          strings.TrimSpace(cfg.Extra["ovfNetworkName"]),
+		hardwareVersion:         strings.TrimSpace(cfg.Extra["hardwareVersion"]),
 		diskProvisioning:        strings.TrimSpace(firstNonEmpty(cfg.Extra["diskProvisioning"], "thin")),
 		deployment:              strings.TrimSpace(cfg.Extra["deployment"]),
 		ipAllocationPolicy:      strings.TrimSpace(cfg.Extra["ipAllocationPolicy"]),
@@ -473,6 +475,8 @@ func (p *Plugin) ReconcileRemoteBuild(ctx context.Context, req *platform.RemoteB
 		Evidence:                   req.Evidence,
 		ImageVersion:               req.ImageVersion,
 		EvidenceBundleAcknowledged: req.EvidenceBundleAcknowledged,
+		DeletePublishedImage:       req.DeletePublishedImage,
+		PublishedName:              req.PublishedName,
 	})
 	if err != nil {
 		return nil, providererrors.Classify(err)

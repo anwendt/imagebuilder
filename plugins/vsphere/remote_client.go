@@ -51,6 +51,12 @@ type vsphereRemoteBuildInput struct {
 	Evidence                   *v1alpha1.EvidenceSpec
 	ImageVersion               string
 	EvidenceBundleAcknowledged bool
+	// DeletePublishedImage deletes the published library item on cleanup when
+	// it carries this build's marker (ADR-012).
+	DeletePublishedImage bool
+	// PublishedName renames the published library item of a finished build
+	// (promotion, ADR-013).
+	PublishedName string
 }
 
 type vsphereRemoteBuildState struct {
@@ -65,6 +71,18 @@ type vsphereRemoteBuildState struct {
 }
 
 func (c *govmomiClient) ReconcileRemoteBuild(ctx context.Context, input vsphereRemoteBuildInput) (*vsphereRemoteBuildState, error) {
+	if input.PublishedName != "" {
+		// Promotion of a finished build: only the library item is touched, no
+		// source, network or provisioner handling (ADR-013).
+		ref, err := parseVSphereRemoteOperationRef(input.OperationRef)
+		if err != nil {
+			return nil, err
+		}
+		if ref.ImageRef == "" || ref.VerifyBoot == verifyBootPending {
+			return nil, providererrors.Terminal(fmt.Errorf("PublishedNameNotApplicable: build %s has no finished published image", ref.BuildID))
+		}
+		return c.promoteDone(ctx, input, ref)
+	}
 	expandedInput, cleanup, err := c.expandVSphereRemoteProvisioners(ctx, input)
 	if err != nil {
 		return nil, err
@@ -101,7 +119,9 @@ func (c *govmomiClient) ReconcileRemoteBuild(ctx context.Context, input vsphereR
 		return c.doneState(input, ref)
 	}
 	if ref.VMRef == "" {
-		return c.cloneRemoteSource(ctx, input)
+		return startOnce(input.BuildID, func() (*vsphereRemoteBuildState, error) {
+			return c.cloneRemoteSource(ctx, input)
+		})
 	}
 	vm := object.NewVirtualMachine(c.vc.Client, types.ManagedObjectReference{Type: "VirtualMachine", Value: ref.VMRef})
 	if err := c.requireOwnedBuildVM(ctx, vm); err != nil {
@@ -300,6 +320,7 @@ func (c *govmomiClient) CleanupRemoteBuild(ctx context.Context, input vsphereRem
 	if ref.BuildID == "" {
 		ref.BuildID = input.BuildID
 	}
+	forgetStart(firstNonEmpty(ref.BuildID, input.BuildID))
 	if ref.VMName == "" && input.BuildID != "" {
 		ref.VMName = buildVMName(input.ImageName, input.BuildID)
 	}
@@ -313,8 +334,9 @@ func (c *govmomiClient) CleanupRemoteBuild(ctx context.Context, input vsphereRem
 				errs = append(errs, err)
 			}
 		}
-		// An image whose verify boot never passed must not stay consumable.
-		if ref.ImageRef != "" && ref.VerifyBoot == verifyBootPending {
+		// An image whose verify boot never passed must not stay consumable;
+		// a published one goes only when the core asks for it (ADR-012).
+		if ref.ImageRef != "" && (ref.VerifyBoot == verifyBootPending || input.DeletePublishedImage) {
 			if err := c.deleteOwnedLibraryItem(ctx, ref.ImageRef, ref.BuildID); err != nil {
 				errs = append(errs, err)
 			}
@@ -824,6 +846,10 @@ func (c *govmomiClient) finishRemoteVM(ctx context.Context, vm *object.VirtualMa
 			return nil, fmt.Errorf("wait for vSphere remote VM shutdown: %w", err)
 		}
 	}
+	if err := c.ensureDiskEnableUUID(ctx, vm); err != nil {
+		_ = c.cleanupVSphereRemoteVM(ctx, ref)
+		return nil, err
+	}
 	templateVerified := false
 	if input.SourceType == "cloud-image" {
 		if err := c.scrubBuildConfig(ctx, vm); err != nil {
@@ -898,6 +924,13 @@ func (c *govmomiClient) doneState(input vsphereRemoteBuildInput, ref vsphereRemo
 	}
 	if ref.EvidenceSHA256 != "" {
 		state.Hygiene.Checks = append(state.Hygiene.Checks, "vsphere-evidence-outbox-retrieved")
+	}
+	if ref.HardwareVersion != "" {
+		state.Message += " (hardware version " + ref.HardwareVersion + ")"
+		state.Hygiene.Checks = append(state.Hygiene.Checks, "vsphere-hardware-version-"+ref.HardwareVersion)
+		if state.Image != nil {
+			state.Image.Tags["imagebuilder.io/hardware-version"] = ref.HardwareVersion
+		}
 	}
 	return state, nil
 }
@@ -1053,6 +1086,8 @@ type vsphereRemoteOperationRef struct {
 	VerifyBoot        string
 	CredentialRevoked bool
 	TemplateVerified  bool
+	// HardwareVersion is the virtual hardware version of the build VM (ADR-014).
+	HardwareVersion string
 }
 
 func (r vsphereRemoteOperationRef) String() string {
@@ -1080,6 +1115,9 @@ func (r vsphereRemoteOperationRef) String() string {
 	}
 	if r.TemplateVerified {
 		values.Set("templateVerified", "true")
+	}
+	if r.HardwareVersion != "" {
+		values.Set("hardwareVersion", r.HardwareVersion)
 	}
 	u := url.URL{Scheme: "vsphere", Host: "remote-build", Path: "/" + r.BuildID, RawQuery: values.Encode()}
 	return u.String()
@@ -1115,6 +1153,7 @@ func parseVSphereRemoteOperationRef(value string) (vsphereRemoteOperationRef, er
 
 		CredentialRevoked: u.Query().Get("credentialRevoked") == "true",
 		TemplateVerified:  u.Query().Get("templateVerified") == "true",
+		HardwareVersion:   u.Query().Get("hardwareVersion"),
 	}, nil
 }
 

@@ -80,6 +80,12 @@ func (r *VMImage) validate() (admission.Warnings, error) {
 	if err := validateOSSpec(r.Spec.OS); err != nil {
 		errs = append(errs, err)
 	}
+	if err := validateArtifactDeletionPolicy(r.ArtifactDeletionPolicy()); err != nil {
+		errs = append(errs, err)
+	}
+	if err := validatePromotedName(r.PromotedName()); err != nil {
+		errs = append(errs, err)
+	}
 	switch buildMode {
 	case BuildModeLocal, BuildModeRemote:
 	default:
@@ -402,6 +408,47 @@ func validateControllerEvidence(evidence *EvidenceSpec, provisioners []Provision
 
 func evidenceSubjectPlatformPattern(platform string) bool {
 	return evidenceSubjectNamePattern.MatchString(platform)
+}
+
+// ArtifactDeletionPolicy returns the trimmed value of the
+// imagebuilder.io/artifact-deletion-policy annotation, Retain when unset.
+func (r *VMImage) ArtifactDeletionPolicy() string {
+	value := strings.TrimSpace(r.Annotations[ArtifactDeletionPolicyAnnotation])
+	if value == "" {
+		return ArtifactDeletionPolicyRetain
+	}
+	return value
+}
+
+// DeletesPublishedArtifacts reports whether deleting this VMImage also
+// deletes the images it published (ADR-012). Only the exact value Delete does.
+func (r *VMImage) DeletesPublishedArtifacts() bool {
+	return r.ArtifactDeletionPolicy() == ArtifactDeletionPolicyDelete
+}
+
+func validateArtifactDeletionPolicy(policy string) error {
+	switch policy {
+	case ArtifactDeletionPolicyRetain, ArtifactDeletionPolicyDelete:
+		return nil
+	default:
+		return fmt.Errorf("annotation %s must be %s or %s, got %q", ArtifactDeletionPolicyAnnotation,
+			ArtifactDeletionPolicyRetain, ArtifactDeletionPolicyDelete, policy)
+	}
+}
+
+// PromotedName returns the trimmed value of the imagebuilder.io/promoted-name
+// annotation, empty when unset.
+func (r *VMImage) PromotedName() string {
+	return strings.TrimSpace(r.Annotations[PromotedNameAnnotation])
+}
+
+var promotedNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+
+func validatePromotedName(name string) error {
+	if name == "" || promotedNamePattern.MatchString(name) {
+		return nil
+	}
+	return fmt.Errorf("annotation %s must match %s, got %q", PromotedNameAnnotation, promotedNamePattern.String(), name)
 }
 
 // ImageVersion returns the logical image version: spec.evidence.subject.version

@@ -331,6 +331,7 @@ func platformRemoteBuildRequest(input sdk.RemoteBuildInput) *platform.RemoteBuil
 		Evidence:                   evidence.SpecFromSDK(input.Evidence),
 		ImageVersion:               input.ImageVersion,
 		EvidenceBundleAcknowledged: input.EvidenceBundleAcknowledged,
+		DeletePublishedImage:       input.DeletePublishedImage,
 	}
 	for _, provisioner := range input.Provisioners {
 		req.Provisioners = append(req.Provisioners, v1alpha1.ProvisionerSpec{

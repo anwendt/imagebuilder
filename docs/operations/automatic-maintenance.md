@@ -19,6 +19,13 @@ Require PRs, disallow force pushes and deletion, and enforce the checks for
 administrators too. No review approval count is required for the selected
 automatic patch/minor policy. The App has no branch-protection bypass.
 
+For this public repository, an Actions execution policy must explicitly allow
+`pull_request_target`. Scope it only to
+`.github/workflows/dependency-maintenance.yml`, allow only that event, and restrict
+actors to the repository owner, `dependabot[bot]` and the maintenance App.
+The repository policy `Allow trusted Dependabot maintenance` provides this scope.
+Other workflows retain GitHub's default event protection.
+
 ### Maintenance GitHub App
 
 Create a private GitHub App owned by the repository owner, with webhooks disabled.

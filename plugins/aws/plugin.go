@@ -461,6 +461,9 @@ func (p *AWSPlugin) HealthCheck(ctx context.Context) error {
 // modelled as reconciliation, because AWS import/build steps are long-running
 // and must survive operator restarts.
 func (p *AWSPlugin) ReconcileRemoteBuild(ctx context.Context, req *platform.RemoteBuildRequest) (*platform.RemoteBuildResult, error) {
+	if req != nil && req.PublishedName != "" {
+		return nil, providererrors.PublishedNameNotApplicable("aws")
+	}
 	if req == nil {
 		return nil, fmt.Errorf("aws plugin: remote build request is required")
 	}

@@ -507,6 +507,9 @@ func (p *Plugin) HealthCheck(ctx context.Context) error {
 }
 
 func (p *Plugin) ReconcileRemoteBuild(ctx context.Context, req *platform.RemoteBuildRequest) (*platform.RemoteBuildResult, error) {
+	if req != nil && req.PublishedName != "" {
+		return nil, providererrors.PublishedNameNotApplicable("azure")
+	}
 	if req == nil {
 		return nil, fmt.Errorf("azure plugin: remote build request is required")
 	}
@@ -663,6 +666,8 @@ func (p *Plugin) CleanupRemoteBuild(ctx context.Context, req *platform.RemoteBui
 			Tags:              req.Target.Tags,
 			Provisioners:      req.Provisioners,
 			GuestAccess:       req.GuestAccess,
+
+			DeletePublishedImage: req.DeletePublishedImage,
 		})
 	}
 	imageName := firstNonEmpty(req.ImageName, "imagebuilder-"+sanitizeName(req.BuildID))

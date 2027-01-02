@@ -293,6 +293,9 @@ func (p *Plugin) HealthCheck(ctx context.Context) error {
 }
 
 func (p *Plugin) ReconcileRemoteBuild(ctx context.Context, req *platform.RemoteBuildRequest) (*platform.RemoteBuildResult, error) {
+	if req != nil && req.PublishedName != "" {
+		return nil, providererrors.PublishedNameNotApplicable("openstack")
+	}
 	if req == nil {
 		return nil, fmt.Errorf("openstack plugin: remote build request is required")
 	}

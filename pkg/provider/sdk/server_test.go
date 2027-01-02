@@ -155,11 +155,12 @@ func TestServer_ImplementsProviderContract(t *testing.T) {
 		},
 		ImageVersion:               "1.2.0",
 		EvidenceBundleAcknowledged: true,
+		DeletePublishedImage:       true,
 	})
 	if err != nil {
 		t.Fatalf("ReconcileRemoteBuild returned error: %v", err)
 	}
-	if in := provider.remoteInput; in.Evidence.Publisher != "controller" || in.Evidence.Subject == nil || in.Evidence.Subject.Platform != "vsphere-fci-c042" || in.ImageVersion != "1.2.0" || !in.EvidenceBundleAcknowledged {
+	if in := provider.remoteInput; in.Evidence.Publisher != "controller" || in.Evidence.Subject == nil || in.Evidence.Subject.Platform != "vsphere-fci-c042" || in.ImageVersion != "1.2.0" || !in.EvidenceBundleAcknowledged || !in.DeletePublishedImage {
 		t.Fatalf("ADR-011 input fields not mapped: %#v", in)
 	}
 	if remote.GetEvidenceBundle() == nil || string(remote.GetEvidenceBundle().GetContent()) != "bundle" || remote.GetEvidenceBundle().GetSha256() != strings.Repeat("b", 64) {
