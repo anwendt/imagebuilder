@@ -134,6 +134,17 @@ message RemoteBuildRequest {
   // spec.evidence.subject.version or the imagebuilder.io/image-version
   // annotation. Providers may use it for platform version names (ADR-011).
   string image_version = 22;
+  // delete_published_image asks CleanupRemoteBuild to also delete the image
+  // this build published (Content Library item, Gallery version, managed
+  // image), but only when the provider can prove the build created it. Set by
+  // the core when a VMImage with imagebuilder.io/artifact-deletion-policy:
+  // Delete is deleted (ADR-012). Default false keeps published images.
+  bool delete_published_image = 23;
+  // published_name asks ReconcileRemoteBuild, for an already finished build, to
+  // give the published image this name (promotion, ADR-013). Providers that
+  // cannot or need not rename ignore it and return the unchanged image name;
+  // the core then records that the name was not applied. Empty means no rename.
+  string published_name = 24;
 }
 
 message RemoteEvidencePolicy {

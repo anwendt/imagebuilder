@@ -1154,6 +1154,11 @@ spec:
                 - Ready
                 - Failed
                 type: string
+              promotedName:
+                description: |-
+                  PromotedName is the name the published image carries after a promotion
+                  requested with the imagebuilder.io/promoted-name annotation (ADR-013).
+                type: string
               provisionerResultRef:
                 description: |-
                   ProvisionerResultRef references the non-secret provisioner result file

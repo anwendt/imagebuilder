@@ -50,9 +50,9 @@ GEN_PATHS      := ./api/...;./pkg/controller/...
 # Tool versions
 CONTROLLER_GEN_VERSION := v0.21.0
 KUBEBUILDER_VERSION     := 3.15.0
-GOSEC_VERSION           := v2.26.1
+GOSEC_VERSION           := v2.31.0
 GOVULNCHECK_VERSION     := v1.3.0
-STATICCHECK_VERSION     := 2026.1
+STATICCHECK_VERSION     := 2026.2.2
 GO_LICENSES_VERSION     := v1.6.0
 
 .PHONY: all build build-builder build-uploader build-provisioner build-provider-aws build-provider-vsphere build-provider-azure build-provider-openstack test test-race test-core-e2e test-manifests test-vsphere-simulator test-e2e test-e2e-production test-e2e-aws test-e2e-aws-tomcat test-e2e-aws-ubuntu24 test-e2e-azure test-e2e-azure-tomcat test-e2e-azure-ubuntu24 test-e2e-azure-tomcat-prep test-e2e-azure-tomcat-run-clean test-e2e-azure-tomcat-cleanup test-e2e-vsphere test-e2e-vsphere-tomcat test-e2e-vsphere-ubuntu24 test-e2e-openstack test-e2e-openstack-tomcat test-e2e-open-telekom-cloud-ubuntu24 test-e2e-windows-cloudbase lint vet verify-deps gosec govulncheck staticcheck security-check generate manifests patch-webhook-manifest run docker-build docker-build-builder docker-build-uploader docker-build-provisioner-ansible docker-build-provisioner-chef docker-build-provisioner-custom docker-build-provisioner-puppet docker-build-provisioner-saltstack docker-build-provisioners docker-build-provider-aws docker-build-provider-vsphere docker-build-provider-azure docker-build-provider-openstack docker-build-core-multiarch docker-build-provisioners-multiarch docker-build-provider-aws-multiarch docker-build-provider-vsphere-multiarch docker-build-provider-azure-multiarch docker-build-provider-openstack-multiarch docker-push-core docker-push-builder docker-push-uploader docker-push-provisioners docker-push-provider-aws docker-push-provider-vsphere docker-push-provider-azure docker-push-provider-openstack docker-digest-core docker-digest-builder docker-digest-uploader docker-digest-provider-aws docker-digest-provider-vsphere docker-digest-provider-azure docker-digest-provider-openstack sign-core sign-builder sign-uploader sign-provider-aws sign-provider-vsphere sign-provider-azure sign-provider-openstack update-provider-samples update-aws-provider-samples update-vsphere-provider-samples update-azure-provider-samples update-openstack-provider-samples license-check help deploy-production deploy-observability deploy-policies helm-lint helm-template
@@ -418,7 +418,7 @@ test-e2e-windows-cloudbase: ## Run opt-in live Windows ISO Cloudbase-Init/Syspre
 	IMAGEBUILDER_WINDOWS_E2E=1 $(GO) test ./pkg/builder -run TestQEMUISOBackend_WindowsCloudbaseInitSysprep_E2E -count=1 -v -timeout=4h
 
 test-vsphere-simulator: ## Run opt-in vSphere provider test against govmomi simulator
-	IMAGEBUILDER_VSPHERE_SIMULATOR_TESTS=1 $(GO) test ./plugins/vsphere -run TestGovmomiClientUploadCleanupWithSimulator -count=1 -v
+	IMAGEBUILDER_VSPHERE_SIMULATOR_TESTS=1 $(GO) test ./plugins/vsphere -run "TestGovmomiClientUploadCleanupWithSimulator|TestSimulatorSessionExpiryTriggersRelogin" -count=1 -v
 
 lint: ## Run golangci-lint
 	golangci-lint run ./...

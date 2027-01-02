@@ -66,6 +66,26 @@ const (
 	// ImageVersionAnnotation carries the logical image version when
 	// spec.evidence.subject.version is not set.
 	ImageVersionAnnotation = "imagebuilder.io/image-version"
+
+	// ArtifactDeletionPolicyAnnotation decides what happens to the published
+	// image (Content Library item, Gallery version, managed image) when the
+	// VMImage is deleted (ADR-012). Retain (default) keeps it; Delete removes
+	// it, but only when the provider can prove this build created it. It is an
+	// annotation so that a promotion can switch it without a rebuild.
+	ArtifactDeletionPolicyAnnotation = "imagebuilder.io/artifact-deletion-policy"
+	// ArtifactDeletionPolicyRetain keeps published images on deletion.
+	ArtifactDeletionPolicyRetain = "Retain"
+	// ArtifactDeletionPolicyDelete deletes owned published images on deletion.
+	ArtifactDeletionPolicyDelete = "Delete"
+
+	// PromotedNameAnnotation requests the published name of a promoted image
+	// (ADR-013): the vSphere Content Library item of the finished build is
+	// renamed in place to this name (item id unchanged, no rebuild). It is an
+	// annotation so that a promotion needs no new revision. Providers that do
+	// not rename (Azure) report the condition PromotedNameApplied=False.
+	PromotedNameAnnotation = "imagebuilder.io/promoted-name"
+	// PromotedNameAppliedCondition reports whether the promoted name is applied.
+	PromotedNameAppliedCondition = "PromotedNameApplied"
 )
 
 type EvidenceSpec struct {
@@ -829,6 +849,11 @@ type VMImageStatus struct {
 	// Images contains references to the registered images per platform
 	// +optional
 	Images []ImageStatus `json:"images,omitempty"`
+
+	// PromotedName is the name the published image carries after a promotion
+	// requested with the imagebuilder.io/promoted-name annotation (ADR-013).
+	// +optional
+	PromotedName string `json:"promotedName,omitempty"`
 
 	// BuildArtifact describes the artifact produced by the build Job.
 	// +optional

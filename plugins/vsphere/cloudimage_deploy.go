@@ -165,6 +165,15 @@ func (c *govmomiClient) deployCloudImage(ctx context.Context, input vsphereRemot
 	if err != nil {
 		return nil, err
 	}
+	// ADR-016: all build VMs share one build address; wait while another build VM runs.
+	if holder, err := c.activeBuildVM(ctx, finder, name); err != nil {
+		return nil, err
+	} else if holder != "" {
+		return &vsphereRemoteBuildState{
+			Phase:   platform.RemoteBuildPhasePending,
+			Message: "Queued: waiting for build VM " + holder + " to finish (one build at a time on the build network)",
+		}, nil
+	}
 	ref := vsphereRemoteOperationRef{BuildID: input.BuildID, VMName: name}
 	// A leftover VM of an interrupted earlier attempt of this very build is
 	// removed first; the guard only lets provider-owned build VMs through.
@@ -227,6 +236,13 @@ func (c *govmomiClient) deployCloudImage(ctx context.Context, input vsphereRemot
 	}
 	ref.VMRef = moref.Value
 	vm := object.NewVirtualMachine(c.vc.Client, *moref)
+	// ADR-014: the cloud OVA is vmx-10; raise it before anything else touches the VM.
+	hwVersion, err := c.upgradeBuildVMHardware(ctx, vm, rp, host)
+	if err != nil {
+		_ = c.destroyOwnedBuildVM(ctx, vm)
+		return nil, err
+	}
+	ref.HardwareVersion = hwVersion
 	if c.cfg.buildCPUs > 0 || c.cfg.buildMemoryMiB > 0 {
 		spec := types.VirtualMachineConfigSpec{}
 		if c.cfg.buildCPUs > 0 {
@@ -253,7 +269,7 @@ func (c *govmomiClient) deployCloudImage(ctx context.Context, input vsphereRemot
 	return &vsphereRemoteBuildState{
 		OperationRef: ref.String(),
 		Phase:        platform.RemoteBuildPhaseBooting,
-		Message:      "vSphere cloud image deployed as build VM",
+		Message:      "vSphere cloud image deployed as build VM (hardware version " + hwVersion + ")",
 	}, nil
 }
 

@@ -1,6 +1,6 @@
 module github.com/anwendt/imagebuilder
 
-go 1.26.12
+go 1.27.5
 
 require (
 	cloud.google.com/go/auth v0.24.6

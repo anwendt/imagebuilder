@@ -141,6 +141,12 @@ type RemoteBuildInput struct {
 	// EvidenceBundleAcknowledged is true once the core stored the evidence
 	// bundle; the provider may delete its persisted copy (ADR-011).
 	EvidenceBundleAcknowledged bool
+	// DeletePublishedImage asks CleanupRemoteBuild to delete the image this
+	// build published, when the provider can prove ownership (ADR-012).
+	DeletePublishedImage bool
+	// PublishedName asks ReconcileRemoteBuild to give the already published
+	// image this name (promotion, ADR-013). Empty means no rename.
+	PublishedName string
 }
 
 type RemoteEvidencePolicy struct {
