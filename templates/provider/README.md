@@ -10,7 +10,19 @@ through the Go SDK in `pkg/provider/sdk`.
 go run ./cmd/provider --listen :9443
 ```
 
+## Standalone extraction
+
+This template uses a repository-local SDK replacement (`../..`). Before copying
+it into a separate repository, follow the
+[SDK extraction steps](../../docs/development/provider-sdk.md#starter-template):
+remove that replacement, require the released SDK, tidy, copy go.sum into the
+container, and configure the image to listen on :50051 (the managed provider
+Service port). The untouched template defaults to :9443 for local runs.
+
 ## Container
+
+After those standalone adjustments:
+
 
 ```bash
 docker build -t ghcr.io/yourorg/imagebuilder-provider-example:dev .

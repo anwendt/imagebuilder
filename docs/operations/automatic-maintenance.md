@@ -22,7 +22,10 @@ automatic patch/minor policy. The App has no branch-protection bypass.
 For this public repository, an Actions execution policy must explicitly allow
 `pull_request_target`. Scope it only to
 `.github/workflows/dependency-maintenance.yml`, allow only that event, and restrict
-actors to the repository owner, `dependabot[bot]` and the maintenance App.
+actors to the repository owner, `dependabot[bot]` and the maintenance App
+**bot account** (`anwendt-imagebuilder-maintenance[bot]`). GitHub reports App
+installation events with that bot actor ID; an App registration ID is not a
+substitute for the bot actor in this policy.
 The repository policy `Allow trusted Dependabot maintenance` provides this scope.
 Other workflows retain GitHub's default event protection.
 

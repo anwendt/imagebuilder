@@ -5,12 +5,19 @@ operator, build jobs, upload jobs, and platform providers.
 
 ## Release Images
 
+For the normal release path, use the
+[automatic maintenance controller](automatic-maintenance.md). It verifies all
+13 images (AMD64 and ARM64), signatures and eight core-image Helm digest pins
+before publication. The manual commands below are for controlled rebuilds and
+independent provider releases. The examples use the verified `v0.6.16` release.
+
+
 Publish the core runtime images from a release tag or the `Core Images Release`
 workflow:
 
 ```bash
-make docker-push-core REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.5.0
-make docker-digest-core REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.5.0
+make docker-push-core REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.6.16
+make docker-digest-core REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.6.16
 OPERATOR_DIGEST=sha256:<digest> \
 BUILDER_DIGEST=sha256:<digest> \
 UPLOADER_DIGEST=sha256:<digest> \
@@ -20,15 +27,15 @@ make sign-core REGISTRY=ghcr.io/anwendt
 Publish providers independently:
 
 ```bash
-make docker-push-provider-aws REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.5.0
+make docker-push-provider-aws REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.6.16
 AWS_PROVIDER_DIGEST=sha256:<digest> make sign-provider-aws REGISTRY=ghcr.io/anwendt
 AWS_PROVIDER_DIGEST=sha256:<digest> make update-aws-provider-samples REGISTRY=ghcr.io/anwendt
 
-make docker-push-provider-vsphere REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.5.0
+make docker-push-provider-vsphere REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.6.16
 VSPHERE_PROVIDER_DIGEST=sha256:<digest> make sign-provider-vsphere REGISTRY=ghcr.io/anwendt
 VSPHERE_PROVIDER_DIGEST=sha256:<digest> make update-vsphere-provider-samples REGISTRY=ghcr.io/anwendt
 
-make docker-push-provider-openstack REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.5.0
+make docker-push-provider-openstack REGISTRY=ghcr.io/anwendt IMAGE_TAG=v0.6.16
 OPENSTACK_PROVIDER_DIGEST=sha256:<digest> make sign-provider-openstack REGISTRY=ghcr.io/anwendt
 OPENSTACK_PROVIDER_DIGEST=sha256:<digest> make update-openstack-provider-samples REGISTRY=ghcr.io/anwendt
 ```
@@ -45,17 +52,17 @@ keep the production policy flags enabled:
 ```yaml
 image:
   repository: ghcr.io/anwendt/imagebuilder-operator
-  tag: v0.5.0
+  tag: v0.6.16
   digest: sha256:<operator-digest>
 
 builderImage:
   repository: ghcr.io/anwendt/imagebuilder-builder
-  tag: v0.5.0
+  tag: v0.6.16
   digest: sha256:<builder-digest>
 
 uploaderImage:
   repository: ghcr.io/anwendt/imagebuilder-uploader
-  tag: v0.5.0
+  tag: v0.6.16
   digest: sha256:<uploader-digest>
 
 providerSecurity:
@@ -122,11 +129,14 @@ CI now treats the following as required gates:
 - gitleaks secret scanning;
 - Helm lint/render;
 - digest-pinned Dockerfile base images and commit-SHA-pinned GitHub Actions;
-- Trivy scans for operator, builder, uploader, AWS provider, Azure provider,
-  vSphere provider, and OpenStack provider.
+- Trivy scans for all 13 runtime roles: operator, builder, uploader, five
+  provisioners and five providers (including GCP).
   The blocking gate fails on fixable `HIGH` and `CRITICAL` findings; the SARIF
   upload job still reports the full scanner output for review;
 - govmomi simulator integration test for vSphere upload/register/cleanup.
+
+Additional environment-specific checks, outside the regular required CI gate:
+
 - opt-in live provider E2E workflows for AWS, OpenStack, and local
   Windows Cloudbase-Init/Sysprep validation. Azure and vSphere live provider
   tests are available through `make test-e2e-azure` and `make test-e2e-vsphere`.

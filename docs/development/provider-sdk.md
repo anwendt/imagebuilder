@@ -41,6 +41,8 @@ Copy `templates/provider` into a new repository:
 cp -R templates/provider ../imagebuilder-provider-example
 cd ../imagebuilder-provider-example
 go mod edit -module github.com/yourorg/imagebuilder-provider-example
+go mod edit -dropreplace=github.com/anwendt/imagebuilder
+go mod edit -require=github.com/anwendt/imagebuilder@v0.6.16
 go mod tidy
 ```
 
@@ -50,7 +52,18 @@ Run locally:
 go run ./cmd/provider --listen :50051
 ```
 
-Build a container:
+The repository template is a skeleton, not a turnkey standalone image. Before
+building its container:
+
+- Update internal imports if you choose a different module name.
+- Change `COPY go.mod ./` to `COPY go.mod go.sum ./` in the copied Dockerfile
+  so the build receives the checksums produced by tidy.
+- Change the default listen address in the copied main to
+  `sdk.DefaultListenAddress` (`:50051`), or bake `CMD ["--listen", ":50051"]`
+  into the image. The managed provider Service targets TCP/50051; the untouched
+  template main defaults to :9443. Local CLI overrides do not change that image.
+
+Then build the adjusted container:
 
 ```bash
 docker build -t ghcr.io/yourorg/imagebuilder-provider-example:dev .
