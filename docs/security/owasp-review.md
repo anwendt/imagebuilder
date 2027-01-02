@@ -7,7 +7,8 @@ The current OWASP references checked for this review are
 [ASVS 5.0.0](https://asvs.owasp.org/downloads/). The implementation review below
 preserves existing requirement IDs and adds a 2025 category mapping. It does not
 claim ASVS level certification or a completed requirement-by-requirement ASVS 5
-migration. Pending documentation and ARM64 feature PRs are separate.
+migration. The combined release also incorporates documentation PR #45 and
+ARM64 runtime PR #46; the findings below refer to the original main baseline.
 
 The review traced manifest input into namespace/Secret lookup, subprocesses,
 source clients, Git/filesystem operations and evidence publication. It also
@@ -83,7 +84,7 @@ remain visible instead of silently weakening requirements.
 | AS-021 | Partial: lease-based concurrent build limit defaults to three; concurrency limiting is not a per-author admission request-rate limit |
 | AS-022 | Implemented: per-build workspace PVC; explicitly supplied existing claims require administrator-managed isolation |
 | AS-023 | Implemented: provisioner config files use mode 0600; shared filesystem access assumes trusted provisioner images |
-| AS-024 | Partial: non-root minimal runtimes and no intended default credentials; runtime packages and firmware samples need continued container secret scanning (including the separate ARM64 change) |
+| AS-024 | Partial: non-root minimal runtimes and no intended default credentials; runtime packages and firmware samples need continued container secret scanning (the combined ARM64 change removes the unused firmware enrollment sample key) |
 | AS-025/053/054 | Implemented in reviewed assembly: explicit security contexts, no host network/PID/IPC; `/dev/kvm` is an explicit documented build-only hostPath exception |
 | AS-026/052 | Implemented: three validating resource webhooks; chart schema enforces enabled/fail-closed settings |
 | AS-027/041 | Partial: typed CRD schemas and cross-field validation exist; map/extension fields are intentionally open. Unknown-field pruning is not equivalent to rejecting every unknown field |

@@ -702,8 +702,9 @@ spec:
 The builder mounts `/dev/kvm` and receives the toleration for
 `imagebuilder.io/dedicated=imagebuilder:NoSchedule`. Provision Linux nodes with
 KVM access and enough workspace capacity. The kube-scheduler owns node binding.
-Local ARM64 ISO guests additionally require a custom builder image with the
-ARM64 QEMU binary and firmware; the standard image currently installs x86 QEMU.
+The standard builder packages both x86 and ARM64 QEMU plus AArch64 UEFI.
+See [local ARM64 builds](../operations/arm64-builds.md) for native-host boot
+validation and the limits of software-emulated guest testing.
 
 ### 9.3 High Availability
 
@@ -807,7 +808,7 @@ type Provisioner interface {
 | Upload pod assembler | Complete | `pkg/controller/uploadpod/` |
 | Source cache strategy | Complete | PVC-backed `spec.build.cache`, checksum-addressed keys, optional TTL invalidation, checksum-mismatch refetch, and retain policies |
 | QEMU build backend | Complete | Cloud image and ISO paths, guest readiness, provisioning, shutdown, hygiene, conversion |
-| Multi-arch core mapping | Mapping implemented; runtime limitation | `spec.os.arch` validates `amd64` and `arm64`; local QEMU maps each arch to the matching system binary and device model; remote providers receive provider-neutral `osArch`. The released builder lacks `qemu-system-aarch64`, so local ARM64 ISO guests require a custom builder image. |
+| Multi-arch core mapping | Implemented; guest boot gated | `spec.os.arch` validates `amd64` and `arm64`; local QEMU maps each arch to the matching system binary and device model; remote providers receive provider-neutral `osArch`. The standard builder packages both system binaries and AArch64 UEFI; CI boots a real ARM64 Linux guest on both container architectures. Full unattended OS installation remains an environment-specific check. |
 | Remote build core contract | Complete | `build.mode`, provider capability checks, provider-neutral request/result contract, status/events, timeout handling, cleanup, durable operation refs, generic source refs, and hygiene attestation handling are implemented in the core. |
 | Deterministic core E2E coverage | Complete | Mocked-provider E2E tests cover remote success, timeout, cancellation/delete, cleanup failure, hygiene failure, upload/register restart recovery, restart during remote build, restart during upload/register, restart during cleanup, and restart during lease renewal. |
 | ISO installer media | Complete | NoCloud/autoinstall/kickstart/preseed/autounattend |

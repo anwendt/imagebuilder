@@ -52,12 +52,12 @@ deployment environments or a live cloud build.
 
 ## Implementation gaps and limits retained explicitly
 
-1. **Local ARM64 ISO guest runtime.** The backend maps ARM64 to
-   `qemu-system-aarch64` and has argument-mapping unit tests, but
-   [Dockerfile.builder](../../Dockerfile.builder) installs only
-   `qemu-system-x86`/`qemu-utils`. Multiarch container publication does not prove
-   an ARM64 guest boot. Use a custom builder image with the ARM64 binary and
-   firmware; the standard image still needs an implementation follow-up.
+1. **Local ARM64 ISO guest runtime — corrected in the combined release.**
+   The standard builder now packages `qemu-system-aarch64` and AArch64 UEFI.
+   Required CI gates boot a real ARM64 Linux guest on AMD64 and ARM64 container
+   hosts, read seed media and verify a guest-written disk marker. This does not
+   certify every unattended OS installer or production KVM configuration. See
+   [ARM64 validation limits](../operations/arm64-builds.md).
 2. **External-provider starter is not yet a turnkey standalone image.** Its
    [module](../../templates/provider/go.mod) replaces the SDK with `../..`, its
    [main](../../templates/provider/cmd/provider/main.go) defaults to :9443 while
@@ -76,10 +76,10 @@ deployment environments or a live cloud build.
    Python/Ruby provisioner packages or every container layer. Preserve their
    license information and assess package distribution separately.
 
-The audit leaves runtime behavior, dependency pins, public API and release
-automation unchanged. Live cloud E2E and real ARM64 guest boots were not run for
-this documentation change. Historical CI/release success is not a substitute
-for those environment-specific checks.
+The original documentation audit did not change runtime behavior. The combined
+release additionally includes the ARM64 correction above and the
+[security boundary fixes](../security/owasp-review.md). Live cloud E2E remains
+separate from the deterministic Linux guest boot gates.
 
 ## Primary sources and maintenance
 

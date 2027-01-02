@@ -467,6 +467,6 @@ make license-report
 - [x] Tenant-aware NetworkPolicies for build/upload Jobs
 - [x] Namespace ResourceQuota and LimitRange guardrails in the production Helm chart
 - [x] AMD64/ARM64 runtime image publication
-- [ ] Standard builder image support for local ARM64 ISO guests (QEMU binary/firmware)
+- [x] Standard builder image support for local ARM64 ISO guests (QEMU binary/firmware and native-host guest boot gates)
 - [x] Windows: Cloudbase-Init/Sysprep live E2E gate
 - [ ] Set up provider SDK repository
