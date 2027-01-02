@@ -85,7 +85,7 @@ jobs:
         run: >-
           python3 trusted/hack/normalize_dependencies.py --root source
           --makefile trusted/Makefile --output "$RUNNER_TEMP/normalization.json"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-normalization
           path: ${{ runner.temp }}/normalization.json
@@ -102,11 +102,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dependency-normalization
           path: ${{ runner.temp }}/normalization
-      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
           app-id: ${{ vars.MAINTENANCE_APP_ID }}
