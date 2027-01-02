@@ -1,0 +1,57 @@
+# Import into Aria Automation Assembler, not Kubernetes.
+formatVersion: 1
+name: Ubuntu 26.04 from ImageBuilder
+version: 1.0.0
+inputs:
+  imageMapping:
+    type: string
+    default: ubuntu-2604
+    description: Existing vRA image mapping for the promoted Content Library item
+  flavor:
+    type: string
+    default: small
+  hostname:
+    type: string
+    default: ubuntu-vra-example
+    pattern: '^[a-z][a-z0-9-]{0,61}[a-z0-9]$'
+  publicKey:
+    type: string
+    title: SSH public key for imageadmin
+    description: Public OpenSSH key only; never provide a private key
+    pattern: '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+={0,3}( [A-Za-z0-9._@+-]+)?$'
+  networkTag:
+    type: string
+    default: network:example
+resources:
+  network:
+    type: Cloud.vSphere.Network
+    properties:
+      networkType: existing
+      constraints:
+        - tag: '${input.networkTag}'
+  machine:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: '${input.hostname}'
+      image: '${input.imageMapping}'
+      flavor: '${input.flavor}'
+      networks:
+        - network: '${resource.network.id}'
+          assignment: dynamic
+      cloudConfig: |
+        #cloud-config
+        preserve_hostname: false
+        hostname: ${input.hostname}
+        manage_etc_hosts: true
+        ssh_pwauth: false
+        disable_root: true
+        users:
+          - name: imageadmin
+            lock_passwd: true
+            shell: /bin/bash
+            ssh_authorized_keys:
+              - ${input.publicKey}
+        write_files:
+          - path: /var/lib/imagebuilder-vra-example
+            permissions: '0644'
+            content: "cloud-init supplied by vRA\n"

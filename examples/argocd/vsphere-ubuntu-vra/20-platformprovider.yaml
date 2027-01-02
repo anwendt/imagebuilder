@@ -1,0 +1,22 @@
+apiVersion: imagebuilder.io/v1alpha1
+kind: PlatformProvider
+metadata:
+  name: vsphere
+spec:
+  # Verified v0.6.16 index, AMD64 + ARM64; see the release verification artifact.
+  package: ghcr.io/anwendt/imagebuilder-provider-vsphere@sha256:be3117bb690422eb2c2bfc7a36aac1b176c85cd2bbd0a77a9ee56255be40134f
+  packagePullPolicy: IfNotPresent
+  security:
+    allowedRegistries: [ghcr.io/anwendt]
+    requireDigest: true
+    verifySignature: true
+  transport:
+    tls:
+      mode: Mutual
+      serverName: provider-vsphere.imagebuilder-system.svc
+      caSecretRef:
+        name: provider-grpc-ca
+      clientCertificateSecretRef:
+        name: operator-provider-client-tls
+      serverCertificateSecretRef:
+        name: vsphere-provider-server-tls

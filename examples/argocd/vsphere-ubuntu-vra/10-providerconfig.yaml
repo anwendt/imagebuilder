@@ -1,0 +1,34 @@
+apiVersion: imagebuilder.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: vsphere-vra-example
+  namespace: imagebuilder-system
+spec:
+  provider: vsphere
+  endpoint: https://vcenter.example.org/sdk
+  credentials:
+    secretRef:
+      name: vsphere-credentials
+  extra:
+    datacenter: dc-example
+    cluster: cluster-example
+    resourcePool: /dc-example/host/cluster-example/Resources/imagebuilder
+    datastore: datastore-example
+    network: build-network
+    buildFolder: /dc-example/vm/imagebuilder-builds
+    templateFolder: /dc-example/vm/golden-templates
+    contentLibrary: golden-images
+    remote.publishTo: content-library
+    remote.verifyBoot: "true"
+    requireUserDataProperty: "true"
+    revokeBuildCredential: "true"
+    buildDiskGiB: "40"
+    buildMemoryMiB: "4096"
+    diskProvisioning: thin
+    # Without DHCP, reserve a build address and configure these together:
+    # buildIPv4: 192.0.2.10/24
+    # buildGateway: 192.0.2.1
+    # buildDNS: 192.0.2.53
+    # downloadProxy: http://proxy.example.org:3128
+    # For private vCenter/ESXi addresses, configure spec.networkAccess as
+    # documented in the vSphere guide; do not disable TLS or SSRF checks.

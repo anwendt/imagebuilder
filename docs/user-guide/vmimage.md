@@ -110,6 +110,7 @@ new revision and never triggers a rebuild.
 | `cloud-image` | Starts from an existing cloud image or generic disk image. |
 | `iso` | Boots an installer ISO through QEMU. |
 | `marketplace` | Starts from a provider-native marketplace image through `source.marketplaceRef` or a provider-specific `source.providerRef`. |
+| `snapshot` | Uses an existing provider-native snapshot via `source.providerRef`, when supported by the selected provider. |
 
 When `source.url` is set, `source.checksum` is required. Admission validation
 also rejects unsafe URL shapes such as raw IPs, private IPs, loopback, and
@@ -129,6 +130,14 @@ provider-neutral reference through ProviderConfig `extra` keys such as
 |---|---|---|
 | `amd64` | x86_64 image build. Default. | Uses `qemu-system-x86_64`, PCI VirtIO devices, and `accel=tcg` or `accel=kvm:tcg`. |
 | `arm64` | AArch64 image build. | Uses `qemu-system-aarch64`, `virt`, `cpu max`, MMIO VirtIO networking, and `accel=tcg` or `accel=kvm:tcg`. |
+
+Container architecture and guest architecture are separate. Released runtime
+images support AMD64 and ARM64 hosts, but `Dockerfile.builder` currently installs
+only `qemu-system-x86` and `qemu-utils`. Local ARM64 ISO guest builds require a
+custom builder image containing `qemu-system-aarch64` (Debian package
+`qemu-system-arm`) and any required firmware; setting an environment path alone
+does not install the binary. The ARM64 argument mapping is unit-tested, not a
+live ARM64 guest boot gate.
 
 For local ISO builds, set `QEMU_SYSTEM_PATH_ARM64` in the builder image when
 the ARM64 QEMU binary is not at `/usr/bin/qemu-system-aarch64`. Set

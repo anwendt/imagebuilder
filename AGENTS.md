@@ -18,7 +18,8 @@ declarative Kubernetes manifests with:
 
 ## License Constraints — CRITICAL
 
-All runtime dependencies must remain compatible with Apache-2.0 redistribution.
+All linked Go dependencies must remain compatible with Apache-2.0 redistribution.
+External tools retain their own licenses; Go license checks do not cover the OS package set.
 
 Permitted dependencies:
 | Component | License | Usage |
@@ -29,13 +30,13 @@ Permitted dependencies:
 | aws-sdk-go-v2 | Apache 2.0 | AWS SDK |
 | azure-sdk-go | MIT | Azure SDK |
 | google-cloud-go | Apache 2.0 | GCP SDK |
-| QEMU (Userspace) | Apache 2.0 | Build Backend |
-| diskimage-builder | Apache 2.0 | Build Backend (OpenStack) |
-| go-libvirt | Apache 2.0 | libvirt Bindings via Socket |
+| QEMU (external process) | GPLv2 / component-specific licenses | Local build backend via exec + QMP |
+| go-libvirt / libguestfs | Not used in the current build engine | No runtime requirement |
 
-**LGPL Rule**: libvirt and libguestfs are LGPL — they are accessed exclusively as
-external processes via Unix sockets, **never statically linked**.
-This keeps the project Apache-2.0-clean.
+**LGPL Rule**: libvirt and libguestfs are LGPL — if introduced, they must be accessed through
+external processes or sockets, **never linked into core binaries**. The current
+engine uses neither tool.
+The project code remains Apache-2.0; bundled tools retain their own licenses.
 
 ---
 
@@ -64,9 +65,8 @@ Kubernetes API (CRD Validation)
 Operator Controller (Reconciliation Loop)
     ↓
 Build Engine (Kubernetes Job)
-    ├── QEMU/libvirt Backend      → vSphere, VCF, local
-    ├── diskimage-builder Backend → OpenStack
-    └── Cloud-API Backend         → AWS, Azure, GCP (directly via SDK)
+    ├── Local QEMU/QMP backends   → cloud-image and ISO artifacts
+    └── Provider-owned remote    → AWS, Azure, vSphere, OpenStack; GCP image copies
     ↓
 Provisioner (sequential, Init Containers)
     ├── cloud-init, Shell, File, PowerShell (In-Process)
@@ -256,7 +256,7 @@ spec:
 
 ## Go Conventions in This Project
 
-- **Go Version**: 1.22+
+- **Go Version**: use both `go.mod` directives (currently 1.27.5)
 - **Module**: `github.com/anwendt/imagebuilder`
 - **Error handling**: always `fmt.Errorf("context: %w", err)`, never panic in production code
 - **Logging**: `log/slog` (stdlib), structured with `slog.With()`
@@ -337,7 +337,7 @@ imagebuilder/
 ### ADR-001: Apache-Compatible Build Engine
 **Decision**: The build engine is implemented with Apache-compatible components.
 **Reason**: Runtime dependencies must remain redistributable.
-**Alternative**: Custom build engine with QEMU/libvirt + diskimage-builder + direct Cloud APIs.
+**Implementation**: Direct QEMU exec + pure-Go QMP for local builds; native provider APIs for remote builds. QEMU is an external GPLv2 tool; it is not Apache-2.0 licensed. Bundled tools retain their redistribution obligations.
 
 ### ADR-002: Providers as Separate Containers (Crossplane Model)
 **Decision**: Platform providers run as dedicated Kubernetes pods, not as Go plugins (.so).
@@ -402,7 +402,7 @@ Production defaults and invariants:
   `PlatformProvider` resources because controller-runtime writes their
   finalizers through the normal resource endpoint. `ProviderConfig` remains
   read-only (`get/list/watch`); no CRD create/delete permission is granted, and
-  Secrets remain `get`-only.
+  Secrets use bounded reads plus create/update for controller-owned upload TLS bundles; the optional evidence publisher has separate namespaced Secret/Job permissions.
 - The Helm chart renders operator-namespace `ResourceQuota` and `LimitRange`
   guardrails by default. Tenant namespaces need their own quotas sized for
   approved build concurrency and storage.
@@ -444,14 +444,13 @@ helm lint ./charts/imagebuilder
 helm template imagebuilder ./charts/imagebuilder
 
 # License check (before every release)
-go install github.com/google/go-licenses@latest
-go-licenses check ./...
+make license-check
 
 # Build provider image
-docker build -t ghcr.io/yourorg/imagebuilder-provider-aws:dev ./plugins/aws/
+make docker-build-provider-aws
 
 # Update NOTICE file
-go-licenses report ./... > NOTICE
+make license-report
 ```
 
 ---
@@ -467,6 +466,7 @@ go-licenses report ./... > NOTICE
 - [x] Runtime SSRF hardening for source downloads and provider endpoints
 - [x] Tenant-aware NetworkPolicies for build/upload Jobs
 - [x] Namespace ResourceQuota and LimitRange guardrails in the production Helm chart
-- [ ] Multi-arch support (arm64)
+- [x] AMD64/ARM64 runtime image publication
+- [ ] Standard builder image support for local ARM64 ISO guests (QEMU binary/firmware)
 - [x] Windows: Cloudbase-Init/Sysprep live E2E gate
 - [ ] Set up provider SDK repository
