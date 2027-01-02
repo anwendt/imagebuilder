@@ -20,6 +20,13 @@ docker build -t ghcr.io/yourorg/imagebuilder-provider-example:dev .
 
 Replace the placeholder logic in `internal/provider/provider.go`:
 
+The example upload store uses unique private temporary files and tracks ownership
+by ProviderConfig in memory. It never uses request fields as filesystem paths or
+deletes untracked files. This is a process-lifetime demonstration, not persistent
+storage: after a restart it cannot register/delete previous uploads. A real
+provider must persist ownership and operation state in its platform storage and
+validate ownership before registration or deletion.
+
 - `ValidateConfig`: validate credentials and endpoint.
 - `UploadArtifact`: stream the artifact to object/block storage.
 - `RegisterImage`: register the uploaded artifact as a platform image.

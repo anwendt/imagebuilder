@@ -39,6 +39,10 @@ jobs:
       - name: Run full Go test suite
         run: go test ./... -count=1
 
+      - name: Test external provider starter security boundaries
+        working-directory: templates/provider
+        run: go test ./... -race -count=1
+
       - name: Verify image boundary with the Debian 13 builder runtime
         run: |
           CGO_ENABLED=0 go test -c ./pkg/builder -o "$RUNNER_TEMP/builder-security.test"

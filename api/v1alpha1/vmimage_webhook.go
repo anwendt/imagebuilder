@@ -16,11 +16,14 @@ package v1alpha1
 
 import (
 	"context"
+
 	"fmt"
 	"path"
 	"reflect"
 	"regexp"
 	"strings"
+
+	"github.com/anwendt/imagebuilder/pkg/security/guestidentity"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -583,6 +586,12 @@ func validateInstallerMedia(os OSSpec, installer *InstallerMediaSpec) error {
 }
 
 func validateGuestAccess(os OSSpec, access *GuestAccessSpec, buildMode string) error {
+	if access.Protocol == "ssh" && access.User != "" {
+		if err := guestidentity.ValidateSSHUser(access.User); err != nil {
+			return fmt.Errorf("spec.build.guestAccess.user: %w", err)
+		}
+	}
+
 	if access.Protocol != "ssh" && access.Protocol != "winrm" {
 		return fmt.Errorf("spec.build.guestAccess.protocol must be ssh or winrm")
 	}

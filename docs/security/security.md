@@ -1,5 +1,10 @@
 # Security Guide
 
+For source-backed control status and remaining deployment obligations, see the
+[OWASP implementation review](owasp-review.md) and
+[threat model](../architecture/THREAT-MODEL.md). Report vulnerabilities through
+the [root security policy](../../SECURITY.md).
+
 ## Security Model
 
 The core design uses Kubernetes boundaries:

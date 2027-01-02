@@ -7,6 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+
+	"github.com/anwendt/imagebuilder/pkg/security/guestidentity"
 )
 
 type Command struct {
@@ -40,11 +43,17 @@ type Access struct {
 }
 
 func ValidateAccess(access Access) error {
-	if access.Address == "" || access.Port <= 0 {
+	if access.Address == "" || access.Port <= 0 || access.Port > 65535 {
 		return fmt.Errorf("ssh access requires guest address and port")
 	}
 	if access.User == "" {
 		return fmt.Errorf("ssh access requires guest user")
+	}
+	if err := guestidentity.ValidateSSHUser(access.User); err != nil {
+		return err
+	}
+	if err := guestidentity.ValidateSSHHost(access.Address); err != nil {
+		return err
 	}
 	if access.KeyPath == "" {
 		return fmt.Errorf("ssh access requires key path")
@@ -94,8 +103,9 @@ func SSHArgs(access Access, remoteCommand string) ([]string, error) {
 		"-o", "StrictHostKeyChecking=accept-new",
 		"-o", "UserKnownHostsFile=" + knownHostsPath,
 		"-o", "ConnectTimeout=10",
-		fmt.Sprintf("%s@%s", access.User, access.Address),
+		"-l", access.User,
 		"--",
+		access.Address,
 		remoteCommand,
 	}, nil
 }
@@ -108,6 +118,10 @@ func SCPArgs(access Access, sourcePath, destinationPath string) ([]string, error
 	if err != nil {
 		return nil, err
 	}
+	host := access.Address
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
 	return []string{
 		"-i", access.KeyPath,
 		"-P", fmt.Sprintf("%d", access.Port),
@@ -117,8 +131,9 @@ func SCPArgs(access Access, sourcePath, destinationPath string) ([]string, error
 		"-o", "StrictHostKeyChecking=accept-new",
 		"-o", "UserKnownHostsFile=" + knownHostsPath,
 		"-o", "ConnectTimeout=10",
+		"--",
 		sourcePath,
-		fmt.Sprintf("%s@%s:%s", access.User, access.Address, destinationPath),
+		fmt.Sprintf("%s@%s:%s", access.User, host, destinationPath),
 	}, nil
 }
 

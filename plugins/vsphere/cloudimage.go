@@ -15,6 +15,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/anwendt/imagebuilder/pkg/security/netguard"
 )
 
 // deriveGuestPassword returns a per-build password for the temporary root
@@ -95,13 +97,18 @@ func sourceFileName(rawURL string) string {
 // A previously downloaded file that still matches is reused. A mismatching
 // download never stays on disk.
 func downloadVerifiedSource(ctx context.Context, client *http.Client, rawURL, checksum, dir string) (string, error) {
-	if !strings.HasPrefix(strings.ToLower(rawURL), "https://") && !isLoopbackHTTP(rawURL) {
-		return "", fmt.Errorf("source URL must use https")
-	}
+	return downloadVerifiedSourceWithResolver(ctx, client, rawURL, checksum, dir, nil)
+}
+
+func downloadVerifiedSourceWithResolver(ctx context.Context, client *http.Client, rawURL, checksum, dir string, resolver netguard.Resolver) (string, error) {
 	want, err := parseSHA256(checksum)
 	if err != nil {
 		return "", err
 	}
+	if err := netguard.ValidatePublicHTTPSURL(ctx, "source URL", rawURL, netguard.Options{Resolver: resolver}); err != nil {
+		return "", err
+	}
+	client = netguard.PublicHTTPSClient(client, netguard.Options{Resolver: resolver})
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", fmt.Errorf("create source download directory: %w", err)
 	}
@@ -145,16 +152,6 @@ func downloadVerifiedSource(ctx context.Context, client *http.Client, rawURL, ch
 		return "", fmt.Errorf("store source image: %w", err)
 	}
 	return dest, nil
-}
-
-// isLoopbackHTTP allows plain http only for local test servers.
-func isLoopbackHTTP(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "http" {
-		return false
-	}
-	host := u.Hostname()
-	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
 func fileSHA256(name string) (string, error) {
