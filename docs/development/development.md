@@ -83,6 +83,8 @@ depends on:
 - gitleaks secret scanning
 - Helm chart lint/render
 - Trivy container image scan
+- real ARM64 Linux ISO boot in both AMD64 and ARM64 builder images, including
+  supplementary media and target-disk I/O (see [ARM64 builds](../operations/arm64-builds.md))
 
 Pull requests should not be merged unless `Required CI Gate` passes.
 

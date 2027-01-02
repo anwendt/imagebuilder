@@ -38,6 +38,7 @@ All documents are intended to support ISAE audit requirements.
 
 | Document | Description |
 |---|---|
+| [Local ARM64 Builds](operations/arm64-builds.md) | Packaged QEMU/UEFI defaults, ISO media and executable boot gate |
 | [Operator Operations Guide](operations/operator.md) | Deployment, flags, scheduling, metrics, webhooks, cleanup |
 | [Evidence Publisher](operations/evidence-publisher.md) | Chart values, flags, secrets, RBAC, troubleshooting of the ADR-011 publication Job |
 | [Production Readiness](operations/production-readiness.md) | Release images, policy flags, CI gates, and rollout checklist |
