@@ -1,9 +1,9 @@
 ---
 document-id: ARCH-001
 title: System Architecture Description — VM Image Builder
-version: 1.0.0
+version: 1.1.0
 status: Draft
-date: 2026-04-18
+date: 2027-01-02
 author: Platform Engineering
 classification: Internal
 purpose: ISAE Audit — System Description
@@ -11,14 +11,18 @@ purpose: ISAE Audit — System Description
 
 # System Architecture Description — VM Image Builder
 
+Implementation baseline: `v0.6.16` / `1b8b357`. The
+[implementation audit](implementation-audit.md) maps all accepted ADRs to code
+and records historical errata and remaining scope limits.
+
 ## Document Control
 
 | Field | Value |
 |---|---|
 | Document ID | ARCH-001 |
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Status | Draft |
-| Date | 2026-04-18 |
+| Date | 2027-01-02 |
 | Author | Platform Engineering |
 | Classification | Internal |
 | Review Cycle | Per release or major architectural change |
@@ -39,7 +43,8 @@ purpose: ISAE Audit — System Description
 10. [Technology Stack](#10-technology-stack)
 11. [Interface Contracts](#11-interface-contracts)
 12. [Implementation Status](#12-implementation-status)
-13. [Traceability Summary](#13-traceability-summary)
+13. [Implementation Priorities](#13-implementation-priorities)
+14. [Traceability Summary](#14-traceability-summary)
 
 ---
 
@@ -52,8 +57,9 @@ construction of virtual machine (VM) disk images for multiple cloud and on-premi
 infrastructure platforms.
 
 The system builds, customises, and publishes VM images as a Kubernetes Operator
-and is released exclusively under the **Apache License 2.0**, making it suitable
-for commercial redistribution without license restrictions.
+and its project Go code is released under **Apache License 2.0**. Dependencies
+and bundled OS tools retain their own licenses; the container distribution is
+not exclusively Apache-2.0. See REQ-003 and the implementation audit.
 
 ### 1.2 Problem Statement
 
@@ -65,7 +71,7 @@ VMware vSphere, and OpenStack while keeping image definitions Kubernetes-native.
 
 **In Scope:**
 - Receiving and validating `VMImage` Custom Resource Definitions (CRDs)
-- Orchestrating VM image builds using QEMU/libvirt and diskimage-builder backends
+- Orchestrating local VM builds through direct QEMU/QMP and provider-owned remote builds
 - Executing provisioners (cloud-init, Ansible, shell, PowerShell, custom)
 - Uploading and registering built images to target platforms (AWS, Azure, GCP, vSphere, OpenStack)
 - Managing platform provider lifecycle via `PlatformProvider` CRDs
@@ -94,13 +100,13 @@ Each principle is referenced by one or more Architecture Decision Records (ADRs)
 
 | # | Principle | Rationale | ADR |
 |---|---|---|---|
-| P-01 | **Apache 2.0 First** — All statically linked dependencies must be Apache 2.0 or MIT licensed. | Legal requirement for redistribution. | ADR-001, ADR-004 |
+| P-01 | **Apache 2.0 First** — Linked Go dependencies use reviewed compatible licenses (see REQ-003 and NOTICE). | Legal requirement for redistribution. | ADR-001, ADR-004 |
 | P-02 | **Kubernetes-Native** — The operator uses Kubernetes primitives (CRDs, Jobs, Init Containers, RBAC) rather than custom scheduling or orchestration. | Reduced operational complexity; leverages existing cluster infrastructure. | ADR-003 |
 | P-03 | **Process Boundary = License Boundary** — LGPL-licensed tools are accessed only as external processes, never as linked libraries. | Preserves Apache 2.0 redistribution rights. | ADR-004 |
 | P-04 | **Declarative Configuration** — Users define desired image state; the operator is responsible for achieving it. | Kubernetes reconciliation model; self-healing on failure. | — |
 | P-05 | **Extensibility Without Core Changes** — New platform providers and provisioners can be added without modifying the core operator. | Enables community contributions and proprietary extensions. | ADR-002, ADR-003, ADR-006 |
 | P-06 | **Stable Contracts** — The gRPC provider interface (protobuf) is versioned and backward-compatible. Breaking changes require a new API version. | Decouples provider release cycle from operator release cycle. | ADR-005 |
-| P-07 | **Static Binaries** — `CGO_ENABLED=0`; no runtime C library dependencies in operator containers. | Simplified container images, reproducible builds, no linking-related license issues. | ADR-004, ADR-006 |
+| P-07 | **Static Binaries** — `CGO_ENABLED=0`; no runtime C library dependencies in operator containers. | Simplified core images and no CGo linkage; bundled tools retain their own licenses. | ADR-004, ADR-006 |
 | P-08 | **Least Privilege** — Operator and provider pods operate with the minimum required Kubernetes RBAC permissions. | Defense in depth. | REQ-004 |
 
 ---
@@ -126,6 +132,7 @@ flowchart TD
             subgraph providers[Platform Provider Pods]
                 aws[provider-aws]
                 azure[provider-azure]
+                gcp[provider-gcp]
                 vsphere[provider-vsphere]
                 openstack[provider-openstack]
             end
@@ -145,7 +152,7 @@ flowchart TD
     registry -->|gRPC over ClusterIP| providers
     vmc --> build
     build -->|upload/register| providers
-    providers --> platforms[External cloud and on-premises platforms<br/>AWS Azure vSphere OpenStack]
+    providers --> platforms[External cloud and on-premises platforms<br/>AWS Azure GCP vSphere OpenStack]
 ```
 
 ### 3.2 Component Descriptions
@@ -174,7 +181,7 @@ Separate Kubernetes Pods (one per `PlatformProvider` CRD) implementing the gRPC 
 interface. Managed by the core operator as Kubernetes Deployments.
 
 **Responsibilities:**
-- Implement the 6 gRPC methods defined in `api/provider/v1/provider.proto`
+- Expose the eight-RPC v1 service defined in `api/provider/v1/provider.proto`; unsupported remote RPCs may return `Unimplemented`
 - Upload disk image artifacts to the target platform
 - Register the uploaded artifact as a platform-native image (AMI, OVA, etc.)
 - Report capabilities and health status
@@ -193,10 +200,10 @@ containers are enabled by default; Kubernetes 1.33 or newer provides stable
 sidecar semantics and is recommended for production.
 
 **Responsibilities:**
-- Execute the build backend (QEMU, diskimage-builder, or cloud API)
+- Execute local QEMU image/ISO backends; remote builds run in the selected provider
 - Run provisioners sequentially through builder coordination and init-container isolation
 - Write build artifacts to the shared `/workspace` volume
-- Upload artifacts to target platforms via the platform provider (or directly via SDK)
+- Hand artifacts to the separate upload Job; the builder receives no platform credentials
 
 #### 3.2.4 Plugin Registry
 
@@ -239,11 +246,11 @@ providers by name when processing targets.
       feasibility, node selectors, KVM tolerations, preemption, and final node
       scoring. Preferred pod anti-affinity spreads builds across hostnames.
 
-7. Build Engine (QEMU/diskimage-builder/SDK):
+7. Local Build Engine (direct QEMU exec + QMP):
    - Reuses a verified checksum-addressed source cache entry when present
    - Downloads and verifies source image (checksum) when cache is absent,
      expired, or invalid
-   - Boots the VM (QEMU) or assembles the image (diskimage-builder)
+   - Prepares the cloud image or boots the installer VM with QEMU
    - Writes the raw disk image to /workspace/artifact.*
 
 8. Provisioners run sequentially:
@@ -268,9 +275,9 @@ providers by name when processing targets.
     When no matching `PlatformProvider` CR exists, the uploader retains the
     built-in provider path for backward compatibility. With provider mTLS,
     the controller creates a VMImage-owned client TLS Secret in the workload
-    namespace and mounts it read-only into the upload Pod. The four external
+    namespace and mounts it read-only into the upload Pod. The external
     reference providers forward the gRPC reader directly to the target SDK for
-    AWS S3, Azure Page Blob Storage, OpenStack Glance, and vSphere VMDK datastore
+    AWS S3, Azure Page Blob Storage, GCP Storage, OpenStack Glance, and vSphere VMDK datastore
     uploads. Stream size and SHA-256 are checked while bytes flow and partial or
     overlong streams fail closed. vSphere OVA/OVF remains an explicit spool
     exception because registration must reopen and inspect multiple archive
@@ -400,6 +407,8 @@ providers by name when processing targets.
 ### 5.1 VMImage
 
 The primary user-facing resource. Declares the desired state of a VM image build.
+These diagrams are summaries; `api/v1alpha1/` and generated CRDs are the full
+schema, including evidence, networkAccess, transport/security and upload status.
 
 ```
 VMImage
@@ -505,7 +514,7 @@ Sub-layer 2a: In-Process Provisioners (Go interface)
   Purpose: Simple transformations (cloud-init, shell, file, PowerShell)
   Mechanism: Go interface implementation + init() registration
   Contract: pkg/provisioner/interface.go
-  Lifecycle: Compile-time — built into operator binary
+  Lifecycle: Compile-time — executed inside the builder binary
 
 Sub-layer 2b: Init-Container Provisioners (OCI)
   Purpose: Complex tools (Ansible, Chef, custom)
@@ -522,13 +531,13 @@ All platform plugins (including built-in providers) implement:
 type Plugin interface {
     Name() string
     Version() string
-    SupportedFormats() []string
+    SupportedFormats() []ImageFormat
     SupportedOS() []OSFamily
     Init(ctx context.Context, cfg PluginConfig) error
-    Validate(ctx context.Context) error
-    Upload(ctx context.Context, artifact BuildArtifact) (UploadResult, error)
-    Register(ctx context.Context, upload UploadResult, spec RegisterSpec) (ImageRef, error)
-    Cleanup(ctx context.Context, upload UploadResult) error
+    Validate(ctx context.Context, spec v1alpha1.TargetSpec) error
+    Upload(ctx context.Context, artifact *BuildArtifact) (*UploadResult, error)
+    Register(ctx context.Context, result *UploadResult) (*ImageRef, error)
+    Cleanup(ctx context.Context, artifact *BuildArtifact) error
     HealthCheck(ctx context.Context) error
 }
 ```
@@ -600,15 +609,17 @@ ProviderConfig (CRD)
                 └── Contains: API keys, certificates, tokens
 
 Operator accesses Secret at build time only.
-Secret value is never logged, never stored in VMImage status,
-never written to /workspace.
+Provider credentials are never logged or stored in VMImage status. Local
+upload Jobs receive read-only Secret mounts; remote requests carry credentials
+in memory. Generated guest credentials use separate restricted files, with
+memory-backed guest storage in local build Pods.
 ```
 
 ### 8.2 Communication Security
 
 | Channel | Protocol | Security |
 |---|---|---|
-| Operator ↔ Provider (default) | gRPC / TCP via ClusterIP | Default-deny NetworkPolicy, operator-only ingress to provider TCP/50051, ClusterIP-only Service, provider image policy |
+| Operator/upload Job ↔ Provider (default) | gRPC / TCP via ClusterIP | Production requires mTLS, default-deny NetworkPolicy, scoped client ingress, ClusterIP-only Service and provider image policy |
 | Operator ↔ Provider (outside namespace-local trust boundary) | gRPC / TCP | `PlatformProvider.spec.transport.tls.mode: Mutual`, provider certificate identity verification, operator client certificate verification, plus NetworkPolicy/firewall restrictions |
 | Operator ↔ Provider (future same-Pod sidecar) | gRPC / Unix socket | No network exposure; OS-level isolation |
 | Operator ↔ Kubernetes API | HTTPS | TLS + ServiceAccount token |
@@ -662,7 +673,7 @@ imagebuilder-system/
 ├── Deployment: provider-vsphere (created by operator)
 ├── ServiceAccount: imagebuilder-operator
 ├── ServiceAccount: imagebuilder-provider
-└── CRDs: VMImage, PlatformProvider, ProviderConfig (cluster-scoped)
+└── CRD definitions (cluster-scoped); PlatformProvider instances are cluster-scoped
 
 <user-namespace>/
 ├── VMImage resources (namespace-scoped)
@@ -672,23 +683,28 @@ imagebuilder-system/
 
 ### 9.2 Build Node Requirements
 
-QEMU-based builds (vSphere, OpenStack, local) require dedicated build nodes:
+Local QEMU builds use userspace emulation by default; KVM is optional. Remote
+provider builds need no local QEMU/KVM node. QEMU is bundled in the builder image;
+libvirtd and a host libvirt socket are not required.
 
+When `spec.build.security.enableKVM=true`, admission requires:
+
+```yaml
+spec:
+  build:
+    nodeSelector:
+      imagebuilder.io/kvm: "true"
+      imagebuilder.io/dedicated: imagebuilder
+    security:
+      enableKVM: true
 ```
-Node requirements:
-  - Linux kernel with KVM support (/dev/kvm)
-  - libvirtd running (accessed via Unix socket by go-libvirt)
-  - QEMU/KVM userspace tools
-  - Sufficient disk space for image build (50 GB+ recommended)
 
-Node selection:
-  VMImage.spec.build.nodeSelector:
-    imagebuilder.io/build-node: "true"
-
-  Node taint:
-    imagebuilder.io/build-node: "true:NoSchedule"
-  (prevents general workloads from landing on build nodes)
-```
+The builder mounts `/dev/kvm` and receives the toleration for
+`imagebuilder.io/dedicated=imagebuilder:NoSchedule`. Provision Linux nodes with
+KVM access and enough workspace capacity. The kube-scheduler owns node binding.
+The standard builder packages both x86 and ARM64 QEMU plus AArch64 UEFI.
+See [local ARM64 builds](../operations/arm64-builds.md) for native-host boot
+validation and the limits of software-emulated guest testing.
 
 ### 9.3 High Availability
 
@@ -700,7 +716,7 @@ imagebuilder-operator Pod 2 (Standby) → Watching; takes over on leader failure
 imagebuilder-operator Pod 3 (Standby) → Watching; takes over on leader failure
 
 Leader election via: lease.coordination.k8s.io
-Lease name: imagebuilder-operator-leader
+Lease name: imagebuilder.io
 ```
 
 ---
@@ -709,18 +725,18 @@ Lease name: imagebuilder-operator-leader
 
 | Layer | Technology | Version | License |
 |---|---|---|---|
-| Language | Go | 1.26+ | BSD-3-Clause |
-| Operator Framework | controller-runtime (kubebuilder) | v0.24.x | Apache 2.0 |
-| Kubernetes API | k8s.io/api, k8s.io/apimachinery, k8s.io/client-go | v0.36.x | Apache 2.0 |
-| gRPC | google.golang.org/grpc | v1.82.x | Apache 2.0 |
+| Language | Go | 1.27.5 | BSD-3-Clause |
+| Operator Framework | controller-runtime (kubebuilder) | v0.25.3 | Apache 2.0 |
+| Kubernetes API | k8s.io/api, k8s.io/apimachinery, k8s.io/client-go | v0.37.4 | Apache 2.0 |
+| gRPC | google.golang.org/grpc | v1.85.0 | Apache 2.0 |
 | Serialisation | google.golang.org/protobuf | v1.36.x | BSD-3-Clause |
-| vSphere SDK | govmomi | v0.54.x | Apache 2.0 |
-| OpenStack SDK | gophercloud/v2 | v2.12.x | Apache 2.0 |
-| AWS SDK | aws-sdk-go-v2 | v1.41.x | Apache 2.0 |
-| Azure SDK | azure-sdk-for-go | v1.21.x | MIT |
+| vSphere SDK | govmomi | v0.56.2 | Apache 2.0 |
+| OpenStack SDK | gophercloud/v2 | v2.16.0 | Apache 2.0 |
+| AWS SDK | aws-sdk-go-v2 | v1.49.1 | Apache 2.0 |
+| Azure SDK | azure-sdk-for-go | v1.24.1 (azcore) | MIT |
 | GCP SDK | google-cloud-go storage + Compute API | Current module versions | Apache 2.0 |
-| VM build backend | QEMU (userspace, direct exec + QMP) | system | Apache 2.0 |
-| Image assembly | diskimage-builder | system | Apache 2.0 |
+| VM build backend | QEMU (direct exec + QMP, external process) | Debian 13 packages | GPLv2; component-specific licenses |
+| Builder/provisioner OS | Debian | 13-slim, digest pinned | Per-package licenses |
 | Logging | log/slog | stdlib | BSD-3-Clause |
 
 ---
@@ -733,19 +749,24 @@ Defined in `api/provider/v1/provider.proto`. See [ADR-005](../adr/ADR-005-protob
 for versioning rules.
 
 ```protobuf
-service PlatformProviderService {
-  rpc GetCapabilities(google.protobuf.Empty) returns (CapabilitiesResponse);
+service PlatformProvider {
+  rpc GetCapabilities(Empty) returns (CapabilitiesResponse);
   rpc ValidateConfig(ValidateConfigRequest) returns (ValidateConfigResponse);
   rpc UploadArtifact(stream UploadChunk) returns (stream UploadProgress);
   rpc RegisterImage(RegisterRequest) returns (ImageRef);
   rpc DeleteArtifact(DeleteRequest) returns (DeleteResponse);
-  rpc HealthCheck(google.protobuf.Empty) returns (HealthResponse);
+  rpc HealthCheck(Empty) returns (HealthResponse);
+  rpc ReconcileRemoteBuild(RemoteBuildRequest) returns (RemoteBuildResponse);
+  rpc CleanupRemoteBuild(RemoteBuildRequest) returns (RemoteBuildCleanupResponse);
 }
 ```
 
 ### 11.2 Init Container Contract
 
-Filesystem-based. Defined normatively in [ADR-003](../adr/ADR-003-provisioners-as-init-containers.md).
+Filesystem-based. The current wire schema is
+[`ProvisionerInput` / `ProvisionerOutput`](../../pkg/provisioner/interface.go);
+see the [current contract](../development/provisioner-contract.md). ADR-003
+records the architectural decision; its nested JSON example is historical.
 
 ```
 /workspace/provisioners/step-N/config.json  (builder writes when step N may run)
@@ -787,7 +808,7 @@ type Provisioner interface {
 | Upload pod assembler | Complete | `pkg/controller/uploadpod/` |
 | Source cache strategy | Complete | PVC-backed `spec.build.cache`, checksum-addressed keys, optional TTL invalidation, checksum-mismatch refetch, and retain policies |
 | QEMU build backend | Complete | Cloud image and ISO paths, guest readiness, provisioning, shutdown, hygiene, conversion |
-| Multi-arch core mapping | Complete | `spec.os.arch` validates `amd64` and `arm64`; local QEMU maps each arch to the matching system binary and device model; remote providers receive provider-neutral `osArch`. |
+| Multi-arch core mapping | Implemented; guest boot gated | `spec.os.arch` validates `amd64` and `arm64`; local QEMU maps each arch to the matching system binary and device model; remote providers receive provider-neutral `osArch`. The standard builder packages both system binaries and AArch64 UEFI; CI boots a real ARM64 Linux guest on both container architectures. Full unattended OS installation remains an environment-specific check. |
 | Remote build core contract | Complete | `build.mode`, provider capability checks, provider-neutral request/result contract, status/events, timeout handling, cleanup, durable operation refs, generic source refs, and hygiene attestation handling are implemented in the core. |
 | Deterministic core E2E coverage | Complete | Mocked-provider E2E tests cover remote success, timeout, cancellation/delete, cleanup failure, hygiene failure, upload/register restart recovery, restart during remote build, restart during upload/register, restart during cleanup, and restart during lease renewal. |
 | ISO installer media | Complete | NoCloud/autoinstall/kickstart/preseed/autounattend |
@@ -817,7 +838,7 @@ The next implementation sequence is:
 |---|---|---|
 | VMImage CRD | FR-001 – FR-010 | ADR-001 |
 | Platform Provider (gRPC container) | FR-011 – FR-016, FR-033 – FR-037 | ADR-002, ADR-005, ADR-006 |
-| Build Engine (QEMU/diskimage) | FR-017 – FR-021 | ADR-001, ADR-004 |
+| Build Engine (QEMU/QMP) | FR-017 – FR-021 | ADR-001, ADR-004 |
 | Remote Build Contract | FR-038 – FR-047 | ADR-007 |
 | Provisioner system | FR-022 – FR-032 | ADR-003 |
 | Plugin registry | NFR-011 – NFR-015 | ADR-002, ADR-006 |

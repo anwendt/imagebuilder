@@ -110,6 +110,7 @@ new revision and never triggers a rebuild.
 | `cloud-image` | Starts from an existing cloud image or generic disk image. |
 | `iso` | Boots an installer ISO through QEMU. |
 | `marketplace` | Starts from a provider-native marketplace image through `source.marketplaceRef` or a provider-specific `source.providerRef`. |
+| `snapshot` | Uses an existing provider-native snapshot via `source.providerRef`, when supported by the selected provider. |
 
 When `source.url` is set, `source.checksum` is required. Admission validation
 also rejects unsafe URL shapes such as raw IPs, private IPs, loopback, and
@@ -130,11 +131,18 @@ provider-neutral reference through ProviderConfig `extra` keys such as
 | `amd64` | x86_64 image build. Default. | Uses `qemu-system-x86_64`, PCI VirtIO devices, and `accel=tcg` or `accel=kvm:tcg`. |
 | `arm64` | AArch64 image build. | Uses `qemu-system-aarch64`, `virt`, `cpu max`, MMIO VirtIO networking, and `accel=tcg` or `accel=kvm:tcg`. |
 
-For local ISO builds, set `QEMU_SYSTEM_PATH_ARM64` in the builder image when
-the ARM64 QEMU binary is not at `/usr/bin/qemu-system-aarch64`. Set
-`QEMU_EFI_CODE_PATH_ARM64` when the ARM64 guest needs explicit AAVMF/EDK2
-firmware. For remote builds, the selected provider receives `osArch` and must
-map it to the native platform architecture.
+The standard builder includes both QEMU system binaries and AArch64 UEFI
+firmware. ARM64 ISO builds use explicit VirtIO block storage and SCSI CD-ROMs
+for the installer and supplementary seed media, with software emulation by
+default. Container host architecture and guest architecture are independent.
+
+For custom images, `QEMU_SYSTEM_PATH_ARM64` overrides
+`/usr/bin/qemu-system-aarch64`; `QEMU_EFI_CODE_PATH_ARM64` overrides
+`/usr/share/qemu-efi-aarch64/QEMU_EFI.fd`. Remote providers receive `osArch`
+and must map it to their native platform architecture. See
+[local ARM64 builds](../operations/arm64-builds.md) for runtime requirements,
+the executable boot gate and its validation limits.
+
 
 ## ISO Installer Media
 

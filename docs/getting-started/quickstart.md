@@ -13,6 +13,7 @@ provider account.
   recommended for production.
 - `kubectl`
 - Helm 3.8 or newer with OCI registry support
+- cert-manager with its CRDs for the default webhook certificate configuration
 - Kyverno with its fail-closed resource validating webhook for the default
   production profile
 
@@ -28,7 +29,7 @@ guardrails, and strict provider admission defaults:
 
 ```bash
 helm install imagebuilder oci://ghcr.io/anwendt/charts/imagebuilder \
-  --version 0.5.0 \
+  --version 0.6.16 \
   --namespace imagebuilder-system \
   --create-namespace
 ```
@@ -39,11 +40,15 @@ and strict provider mTLS/digest/signature requirements:
 
 ```bash
 helm install imagebuilder oci://ghcr.io/anwendt/charts/imagebuilder \
-  --version 0.5.0 \
+  --version 0.6.16 \
   --namespace imagebuilder-system \
   --create-namespace \
   -f charts/imagebuilder/values-development.yaml
 ```
+
+The examples pin the verified `v0.6.16` chart. A chart installed from a source
+checkout retains the baseline version in `Chart.yaml`; release packaging sets
+the actual release version and immutable image digests.
 
 ## Verify
 

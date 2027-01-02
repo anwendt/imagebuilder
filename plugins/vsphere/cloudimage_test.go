@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"github.com/anwendt/imagebuilder/pkg/security/netguard"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -82,7 +84,7 @@ func TestDownloadVerifiedSource(t *testing.T) {
 	body := []byte("fake ova content")
 	sum := sha256.Sum256(body)
 	var hits int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&hits, 1)
 		_, _ = w.Write(body)
 	}))
@@ -90,7 +92,7 @@ func TestDownloadVerifiedSource(t *testing.T) {
 	dir := t.TempDir()
 	checksum := "sha256:" + hex.EncodeToString(sum[:])
 
-	path, err := downloadVerifiedSource(context.Background(), srv.Client(), srv.URL+"/ubuntu.ova", checksum, dir)
+	path, err := downloadVerifiedSourceWithResolver(context.Background(), sourceFixtureClient(srv), "https://source.example.com"+"/ubuntu.ova", checksum, dir, sourceFixtureResolver{})
 	if err != nil {
 		t.Fatalf("download: %v", err)
 	}
@@ -98,7 +100,7 @@ func TestDownloadVerifiedSource(t *testing.T) {
 		t.Fatalf("path = %q", path)
 	}
 	// Second call reuses the verified file without another download.
-	if _, err := downloadVerifiedSource(context.Background(), srv.Client(), srv.URL+"/ubuntu.ova", checksum, dir); err != nil {
+	if _, err := downloadVerifiedSourceWithResolver(context.Background(), sourceFixtureClient(srv), "https://source.example.com"+"/ubuntu.ova", checksum, dir, sourceFixtureResolver{}); err != nil {
 		t.Fatalf("second download: %v", err)
 	}
 	if got := atomic.LoadInt32(&hits); got != 1 {
@@ -107,12 +109,12 @@ func TestDownloadVerifiedSource(t *testing.T) {
 }
 
 func TestDownloadVerifiedSourceRejectsChecksumMismatch(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("tampered"))
 	}))
 	defer srv.Close()
 	dir := t.TempDir()
-	_, err := downloadVerifiedSource(context.Background(), srv.Client(), srv.URL+"/x.ova", "sha256:"+strings.Repeat("0", 64), dir)
+	_, err := downloadVerifiedSourceWithResolver(context.Background(), sourceFixtureClient(srv), "https://source.example.com"+"/x.ova", "sha256:"+strings.Repeat("0", 64), dir, sourceFixtureResolver{})
 	assertErrContains(t, err, "checksum")
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 0 {
@@ -143,5 +145,44 @@ func TestCloudInitUserDataCanDisableRootGrowth(t *testing.T) {
 		if !strings.Contains(ud, want) {
 			t.Fatalf("user-data missing %q:\n%s", want, ud)
 		}
+	}
+}
+
+// Public DNS fixtures with an explicitly routed TLS transport keep production
+// URL policy active; no loopback exception is needed in the downloader.
+type sourceFixtureResolver struct{}
+
+func (sourceFixtureResolver) LookupHost(context.Context, string) ([]string, error) {
+	return []string{"93.184.216.34"}, nil
+}
+
+var _ netguard.Resolver = sourceFixtureResolver{}
+
+func sourceFixtureClient(srv *httptest.Server) *http.Client {
+	c := srv.Client()
+	tr := c.Transport.(*http.Transport).Clone()
+	tr.Proxy = nil
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	return &http.Client{Transport: tr}
+}
+func TestDownloadSourceRejectsUnsafeRuntimeURLs(t *testing.T) {
+	for _, u := range []string{"http://localhost/source.ova", "http://127.0.0.1/source.ova", "https://127.0.0.1/source.ova", "https://token@source.example.com/source.ova"} {
+		if _, err := downloadVerifiedSource(context.Background(), nil, u, "sha256:"+strings.Repeat("0", 64), t.TempDir()); err == nil {
+			t.Fatalf("unsafe source accepted: %s", u)
+		}
+	}
+}
+func TestDownloadSourceRejectsRedirect(t *testing.T) {
+	var hits int
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.Redirect(w, r, "https://127.0.0.1/private", http.StatusFound)
+	}))
+	defer srv.Close()
+	_, err := downloadVerifiedSourceWithResolver(context.Background(), sourceFixtureClient(srv), "https://source.example.com/image.ova", "sha256:"+strings.Repeat("0", 64), t.TempDir(), sourceFixtureResolver{})
+	if err == nil || !strings.Contains(err.Error(), "raw IP") || hits != 1 {
+		t.Fatalf("redirect guard: hits=%d error=%v", hits, err)
 	}
 }

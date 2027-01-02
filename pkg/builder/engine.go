@@ -232,15 +232,7 @@ func NewHTTPFetcher(client *http.Client, opts ...HTTPFetcherOption) *HTTPFetcher
 	for _, opt := range opts {
 		opt(fetcher)
 	}
-	if clone.CheckRedirect == nil {
-		clone.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-			if strings.ToLower(req.URL.Scheme) != "https" {
-				return fmt.Errorf("redirect to non-HTTPS URL is not allowed")
-			}
-			return fetcher.validateSafeSourceURL(req.Context(), req.URL)
-		}
-	}
-	fetcher.client = &clone
+	fetcher.client = netguard.PublicHTTPSClient(&clone, netguard.Options{Resolver: fetcher.resolver})
 	return fetcher
 }
 

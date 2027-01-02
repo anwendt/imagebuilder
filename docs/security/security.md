@@ -1,5 +1,10 @@
 # Security Guide
 
+For source-backed control status and remaining deployment obligations, see the
+[OWASP implementation review](owasp-review.md) and
+[threat model](../architecture/THREAT-MODEL.md). Report vulnerabilities through
+the [root security policy](../../SECURITY.md).
+
 ## Security Model
 
 The core design uses Kubernetes boundaries:
@@ -83,9 +88,10 @@ Final image hygiene checks fail the build if bootstrap residue remains.
 - default deny
 - operator ingress for metrics/webhook
 - operator egress to API server, DNS, and provider gRPC on TCP/50051
-- provider ingress only from operator pods on TCP/50051
+- provider ingress from operator pods and managed upload Jobs in explicitly
+  allowed namespaces on TCP/50051
 - provider egress to HTTPS and DNS only
-- build/upload egress to HTTPS and DNS
+- build/upload egress to HTTPS and DNS, plus provider gRPC for the upload path
 
 These policies are enabled by default in the Helm chart. Provider gRPC over
 ClusterIP is considered inside the local namespace trust boundary only when
@@ -143,9 +149,9 @@ The webhook configuration uses CA injection:
 cert-manager.io/inject-ca-from: imagebuilder-system/imagebuilder-webhook-serving-cert
 ```
 
-Admission is configured fail-closed for production. Both validating webhooks use
+Admission is configured fail-closed for production. All three validating webhooks use
 `failurePolicy: Fail`; if the webhook backend is unavailable, Kubernetes rejects
-`VMImage` and `ProviderConfig` writes. This matters because several security
+`VMImage`, `ProviderConfig` and `PlatformProvider` writes. This matters because several security
 rules are cross-field validations that cannot be fully represented by CRD schema
 alone, such as OS/protocol combinations, Windows/cloud-init injection mismatch,
 provider-native source references, and insecure TLS settings.
@@ -192,6 +198,13 @@ Runtime clone/checkout paths repeat SSRF validation and fail closed if the host
 cannot be resolved safely.
 
 ## License Boundary
+
+Project Go code is Apache-2.0; bundled operating-system tools retain their own
+licenses. QEMU is [GPLv2](https://www.qemu.org/docs/master/about/license.html),
+not Apache-2.0, and is executed as a separate process. `go-licenses` and `NOTICE`
+cover the Go dependency graph, not the Debian runtime package set. Container
+redistribution must account for the licenses of those packages separately.
+
 
 LGPL components must be executed only through external processes or sockets.
 They must not be statically or dynamically linked into Apache-2.0 core binaries.

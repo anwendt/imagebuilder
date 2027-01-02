@@ -43,7 +43,7 @@ Helm deployment from the published OCI chart:
 
 ```bash
 helm install imagebuilder oci://ghcr.io/anwendt/charts/imagebuilder \
-  --version 0.5.0 \
+  --version 0.6.16 \
   --namespace imagebuilder-system \
   --create-namespace
 ```
@@ -52,7 +52,7 @@ Development install for local clusters from a checkout:
 
 ```bash
 helm install imagebuilder oci://ghcr.io/anwendt/charts/imagebuilder \
-  --version 0.5.0 \
+  --version 0.6.16 \
   --namespace imagebuilder-system \
   --create-namespace \
   -f charts/imagebuilder/values-development.yaml
@@ -102,6 +102,17 @@ for production chart installs.
 | `--provider-signature-policy` | empty | Enforcing Kyverno ClusterPolicy checked before provider Deployment creation. |
 | `--allowed-provider-registries` | empty | Comma-separated registry prefixes allowed for PlatformProvider packages. |
 | `--log-level` | `info` | `debug`, `info`, `warn`, or `error`. |
+| `--namespace-scoped-mode` | `false` | Restrict namespaced cache/reconciliation to one namespace. |
+| `--watch-namespace` | `$POD_NAMESPACE` | Namespace watched when scoped mode is enabled. |
+| `--restrict-provider-serviceaccounts` | `false` | Restrict custom provider ServiceAccounts. |
+| `--allowed-provider-serviceaccounts` | empty | Allowed custom provider ServiceAccount names. |
+| `--forbid-provider-serviceaccount-token` | `false` | Forbid token automounting in providers. |
+| `--max-concurrent-builds-per-node` | `1` | Deprecated and ignored; kube-scheduler owns placement. |
+
+These are binary defaults; the production chart enables stronger provider
+policies. Evidence-publisher flags are documented in the
+[evidence publisher guide](evidence-publisher.md); namespace scope in
+[namespace-scoped mode](namespace-scoped-mode.md).
 
 ## Image Pinning
 
@@ -261,6 +272,7 @@ The operator registers validating webhooks for:
 
 - `VMImage`
 - `ProviderConfig`
+- `PlatformProvider`
 
 The webhook server uses cert-manager material from
 `imagebuilder-webhook-server-cert`. The `ValidatingWebhookConfiguration` uses
@@ -268,7 +280,7 @@ CA injection from `imagebuilder-webhook-serving-cert`.
 
 Production admission is fail-closed:
 
-- `failurePolicy: Fail` is set for both `VMImage` and `ProviderConfig`.
+- `failurePolicy: Fail` is set for `VMImage`, `ProviderConfig` and `PlatformProvider`.
 - The webhook client points to `imagebuilder-webhook-service` in
   `imagebuilder-system`.
 - If the webhook service or TLS material is unavailable, Kubernetes denies
@@ -283,8 +295,10 @@ ADR-002. The production default is a namespace-local trust boundary:
 
 - provider Services remain `ClusterIP`
 - namespace traffic is default-denied
-- only operator pods may connect to provider pods on TCP/50051
-- provider pods cannot receive traffic from build/upload jobs or other workloads
+- operator pods may connect to providers on TCP/50051
+- managed upload Jobs may connect on TCP/50051 from the operator namespace and
+  explicitly configured `networkPolicy.workloadNamespaces`
+- build Jobs and unrelated workloads have no provider ingress permission
 
 Build and upload Jobs run in the namespace of the `VMImage`, not necessarily in
 the operator namespace. Configure tenant namespaces explicitly so those Jobs get
@@ -305,8 +319,8 @@ with `app.kubernetes.io/managed-by=imagebuilder` and
 
 When a provider endpoint crosses this boundary, for example a remote provider or
 cross-namespace provider Service, protect the gRPC channel with mTLS and verify
-provider certificate identity. NetworkPolicy alone is only sufficient for the
-default namespace-local deployment model.
+provider certificate identity. The production Helm defaults require mTLS even for namespace-local providers;
+NetworkPolicy is an additional boundary, not a replacement for that default.
 
 Enable provider mTLS per `PlatformProvider`:
 

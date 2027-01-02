@@ -1,7 +1,7 @@
 ---
 title: Architecture Decision Records Index
-version: 1.0.0
-date: 2026-04-18
+version: 1.1.0
+date: 2027-01-02
 classification: Internal
 ---
 
@@ -14,10 +14,18 @@ rationale, alternatives considered, and consequences.
 ADRs are immutable once accepted. Superseded decisions create a new ADR that
 references the old one.
 
+## Current implementation review
+
+All 17 records were compared with the v0.6.16 code on 2027-01-02. Read the
+[implementation map and historical errata](../architecture/implementation-audit.md)
+for verified coverage, current contracts and limitations. Accepted decisions
+remain unchanged; historical examples are not current wire schemas.
+
 ## Records
 
 | ID | Title | Status |
 |---|---|---|
+| [ADR-001](ADR-001-no-packer.md) | Do Not Use HashiCorp Packer | Accepted |
 | [ADR-002](ADR-002-providers-as-separate-containers.md) | Platform Providers as Separate Kubernetes Containers | Accepted |
 | [ADR-003](ADR-003-provisioners-as-init-containers.md) | Complex Provisioners as Kubernetes Restartable Init Containers | Accepted |
 | [ADR-004](ADR-004-lgpl-as-external-processes.md) | LGPL Dependencies Accessed Only as External Processes | Accepted |
@@ -40,7 +48,7 @@ references the old one.
 | Status | Meaning |
 |---|---|
 | Proposed | Decision is under discussion |
-| Accepted | Decision is final and implemented |
+| Accepted | Decision is final; implementation coverage is tracked in the review above |
 | Deprecated | Decision is outdated but not yet replaced |
 | Superseded | Decision has been replaced by a newer ADR |
 

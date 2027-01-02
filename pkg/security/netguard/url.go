@@ -61,9 +61,14 @@ func ValidatePublicHTTPSURL(ctx context.Context, fieldPath, rawURL string, opts 
 	if len(opts.AllowedDNSNames) > 0 && !dnsNameAllowed(host, opts.AllowedDNSNames) {
 		return fmt.Errorf("%s: URL host %q is not in the configured DNS allowlist", fieldPath, host)
 	}
+	_, err = resolveAllowedHost(ctx, fieldPath, host, opts)
+	return err
+}
+
+func resolveAllowedHost(ctx context.Context, fieldPath, host string, opts Options) ([]string, error) {
 	allowedPrivate, err := parseCIDRs(opts.AllowedPrivateCIDRs)
 	if err != nil {
-		return fmt.Errorf("%s: invalid private endpoint allowlist: %w", fieldPath, err)
+		return nil, fmt.Errorf("%s: invalid private endpoint allowlist: %w", fieldPath, err)
 	}
 
 	resolver := opts.Resolver
@@ -73,25 +78,25 @@ func ValidatePublicHTTPSURL(ctx context.Context, fieldPath, rawURL string, opts 
 	addrs, err := resolver.LookupHost(ctx, host)
 	if err != nil {
 		if opts.AllowUnresolved {
-			return nil
+			return nil, nil
 		}
-		return fmt.Errorf("%s: URL host %q could not be resolved: %w", fieldPath, host, err)
+		return nil, fmt.Errorf("%s: URL host %q could not be resolved: %w", fieldPath, host, err)
 	}
 	if len(addrs) == 0 {
 		if opts.AllowUnresolved {
-			return nil
+			return nil, nil
 		}
-		return fmt.Errorf("%s: URL host %q did not resolve to any address", fieldPath, host)
+		return nil, fmt.Errorf("%s: URL host %q did not resolve to any address", fieldPath, host)
 	}
 
 	for _, addr := range addrs {
 		ip := net.ParseIP(addr)
 		if ip == nil {
-			continue
+			return nil, fmt.Errorf("%s: resolver returned an invalid IP address", fieldPath)
 		}
 		for _, blocked := range permanentlyBlockedCIDRs {
 			if blocked.Contains(ip) {
-				return fmt.Errorf(
+				return nil, fmt.Errorf(
 					"%s: URL host %q resolves to %s which is in blocked range %s (SSRF protection, AS-047)",
 					fieldPath, host, addr, blocked,
 				)
@@ -99,11 +104,11 @@ func ValidatePublicHTTPSURL(ctx context.Context, fieldPath, rawURL string, opts 
 		}
 		for _, blocked := range privateCIDRs {
 			if blocked.Contains(ip) && !containedByAny(ip, allowedPrivate) {
-				return fmt.Errorf("%s: URL host %q resolves to private address %s outside the configured CIDR allowlist", fieldPath, host, addr)
+				return nil, fmt.Errorf("%s: URL host %q resolves to private address %s outside the configured CIDR allowlist", fieldPath, host, addr)
 			}
 		}
 	}
-	return nil
+	return addrs, nil
 }
 
 // blockedCIDRs contains the SSRF-relevant address ranges (AS-047, AS-049).

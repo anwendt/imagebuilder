@@ -2,7 +2,8 @@
 
 ## Toolchain
 
-- Go version from `go.mod`
+- Go version from `go.mod` (currently 1.27.5 in both Go modules)
+- GNU tar for GCE sparse archives; macOS BSD tar does not support `--sparse`
 - controller-gen
 - protoc for provider protobuf generation
 - Docker for image builds
@@ -83,8 +84,16 @@ depends on:
 - gitleaks secret scanning
 - Helm chart lint/render
 - Trivy container image scan
+- real ARM64 Linux ISO boot in both AMD64 and ARM64 builder images, including
+  supplementary media and target-disk I/O (see [ARM64 builds](../operations/arm64-builds.md))
 
-Pull requests should not be merged unless `Required CI Gate` passes.
+Branch protection also requires `Analyze (go)`, `Analyze (python)` and
+`Analyze (actions)` from CodeQL. All four checks must pass. The CI image
+matrix covers all 13 runtime roles, including the five provisioners and GCP.
+Live cloud E2E tests are opt-in and are not implied by a green regular CI run.
+
+See [automatic maintenance](../operations/automatic-maintenance.md) for
+normalization, auto-merge eligibility and the verified release lifecycle.
 
 ## Build Images
 

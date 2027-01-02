@@ -17,6 +17,7 @@ import (
 const (
 	defaultQEMUSystemPathAMD64 = "/usr/bin/qemu-system-x86_64"
 	defaultQEMUSystemPathARM64 = "/usr/bin/qemu-system-aarch64"
+	defaultARM64EFICodePath    = "/usr/share/qemu-efi-aarch64/QEMU_EFI.fd"
 	defaultISODiskSize         = "20G"
 	defaultGenISOImage         = "/usr/bin/genisoimage"
 )
@@ -99,6 +100,10 @@ func NewQEMUISOBackend(opts QEMUISOBackendOptions) *QEMUISOBackend {
 	if qemuSystemPathARM64 == "" {
 		qemuSystemPathARM64 = defaultQEMUSystemPathARM64
 	}
+	arm64EFICodePath := opts.ARM64EFICodePath
+	if arm64EFICodePath == "" {
+		arm64EFICodePath = defaultARM64EFICodePath
+	}
 	genISOImagePath := opts.GenISOImagePath
 	if genISOImagePath == "" {
 		genISOImagePath = defaultGenISOImage
@@ -118,7 +123,7 @@ func NewQEMUISOBackend(opts QEMUISOBackendOptions) *QEMUISOBackend {
 		qemuImgPath:         qemuImgPath,
 		qemuSystemPath:      qemuSystemPath,
 		qemuSystemPathARM64: qemuSystemPathARM64,
-		arm64EFICodePath:    opts.ARM64EFICodePath,
+		arm64EFICodePath:    arm64EFICodePath,
 		genISOImagePath:     genISOImagePath,
 		diskSize:            diskSize,
 	}
@@ -628,18 +633,30 @@ func qemuSystemArgs(arch qemuArchSpec, isoPath, diskPath, qmpPath string, instal
 	if arch.BIOSPath != "" {
 		args = append(args, "-bios", arch.BIOSPath)
 	}
-	args = append(args, arch.DiskArgs...)
+	if arch.Arch == "arm64" {
+		// The virt machine has no IDE controller. Use explicit MMIO VirtIO
+		// devices and SCSI CD-ROMs for both installer and supplementary media.
+		args = append(args,
+			"-drive", fmt.Sprintf("file=%s,if=none,id=os-disk,format=qcow2", diskPath),
+			"-device", "virtio-blk-device,drive=os-disk,bootindex=2",
+			"-device", "virtio-scsi-device,id=install-scsi",
+		)
+		args = append(args, arm64CDROMArgs(isoPath, "installer", true)...)
+		for i, path := range installDataISOs {
+			args = append(args, arm64CDROMArgs(path, fmt.Sprintf("seed-%d", i), false)...)
+		}
+	} else {
+		args = append(args, arch.DiskArgs...)
+		args = append(args, fmt.Sprintf("file=%s,if=virtio,format=qcow2", diskPath), "-cdrom", isoPath, "-boot", "d")
+		for _, path := range installDataISOs {
+			args = append(args, "-drive", fmt.Sprintf("file=%s,media=cdrom,readonly=on", path))
+		}
+	}
 	args = append(args,
-		fmt.Sprintf("file=%s,if=virtio,format=qcow2", diskPath),
-		"-cdrom", isoPath,
-		"-boot", "d",
 		"-qmp", "unix:"+qmpPath+",server,nowait",
 		"-monitor", "none",
 		"-no-reboot",
 	)
-	for _, isoPath := range installDataISOs {
-		args = append(args, "-drive", fmt.Sprintf("file=%s,media=cdrom,readonly=on", isoPath))
-	}
 	if exposeGuest {
 		args = append(args,
 			"-netdev", fmt.Sprintf("user,id=net0,hostfwd=tcp:%s:%d-:%d", guestAccess.Host, guestAccess.HostPort, guestAccess.GuestPort),
@@ -647,6 +664,17 @@ func qemuSystemArgs(arch qemuArchSpec, isoPath, diskPath, qmpPath string, instal
 		)
 	}
 	return args
+}
+
+func arm64CDROMArgs(path, id string, bootable bool) []string {
+	device := "scsi-cd,drive=" + id + ",bus=install-scsi.0"
+	if bootable {
+		device += ",bootindex=1"
+	}
+	return []string{
+		"-drive", fmt.Sprintf("file=%s,if=none,id=%s,format=raw,media=cdrom,readonly=on", path, id),
+		"-device", device,
+	}
 }
 
 func qemuKVMEnabled(img *v1alpha1.VMImage) bool {

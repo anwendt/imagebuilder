@@ -42,7 +42,7 @@ func TestProvisioner_Run_ExecutesSSHWithHardenedOptions(t *testing.T) {
 	if !containsString(runner.command.Args, "BatchMode=yes") ||
 		!containsString(runner.command.Args, "PasswordAuthentication=no") ||
 		!containsString(runner.command.Args, "StrictHostKeyChecking=accept-new") ||
-		!containsString(runner.command.Args, "imagebuilder@127.0.0.1") ||
+		!containsString(runner.command.Args, "imagebuilder") || !containsString(runner.command.Args, "127.0.0.1") ||
 		!containsString(runner.command.Args, "sudo systemctl enable nginx") {
 		t.Fatalf("ssh args = %#v", runner.command.Args)
 	}

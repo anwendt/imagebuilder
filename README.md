@@ -65,14 +65,20 @@ tooling is required.
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Architecture diagrams](docs/architecture/diagrams.md)
 - [ADRs](docs/adr/README.md)
+- [Code/documentation audit](docs/architecture/implementation-audit.md)
+- [Production-derived Ubuntu/vSphere/vRA example](examples/argocd/vsphere-ubuntu-vra/README.md)
 
 ## Quick Install
+
+The commands below pin the verified `v0.6.16` release. Source chart defaults
+remain a development baseline; release workflows set chart/app versions and
+all eight core image digests when packaging the published chart.
 
 Install the latest released chart from GHCR:
 
 ```bash
 helm install imagebuilder oci://ghcr.io/anwendt/charts/imagebuilder \
-  --version 0.5.0 \
+  --version 0.6.16 \
   --namespace imagebuilder-system \
   --create-namespace
 
@@ -91,7 +97,7 @@ profile from a checkout:
 
 ```bash
 helm install imagebuilder oci://ghcr.io/anwendt/charts/imagebuilder \
-  --version 0.5.0 \
+  --version 0.6.16 \
   --namespace imagebuilder-system \
   --create-namespace \
   -f charts/imagebuilder/values-development.yaml

@@ -7,12 +7,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/anwendt/imagebuilder/pkg/provider/sdk"
 )
 
 type Provider struct {
-	log *slog.Logger
+	log     *slog.Logger
+	uploads sync.Map // provider-owned temporary path -> ProviderConfig name
 }
 
 var _ sdk.Provider = (*Provider)(nil)
@@ -51,22 +53,23 @@ func (p *Provider) UploadArtifact(ctx context.Context, artifact sdk.ArtifactInfo
 	if artifact.ProviderConfigName == "" {
 		return sdk.UploadResult{}, fmt.Errorf("provider config name is required")
 	}
-	if artifact.Format == "" {
-		return sdk.UploadResult{}, fmt.Errorf("artifact format is required")
+	if artifact.Format != "qcow2" && artifact.Format != "raw" {
+		return sdk.UploadResult{}, fmt.Errorf("unsupported artifact format")
 	}
-	dir := filepath.Join(os.TempDir(), "imagebuilder-provider-example", artifact.ProviderConfigName)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return sdk.UploadResult{}, fmt.Errorf("create upload dir: %w", err)
-	}
-	path := filepath.Join(dir, "artifact."+artifact.Format)
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if os.IsExist(err) {
-		out, err = os.OpenFile(path, os.O_TRUNC|os.O_WRONLY, 0o600)
-	}
+	// Never turn request fields into filesystem paths or overwrite an existing
+	// temporary file. Real providers should use owned persistent object storage.
+	out, err := os.CreateTemp("", "imagebuilder-provider-example-*."+artifact.Format)
 	if err != nil {
-		return sdk.UploadResult{}, fmt.Errorf("open upload target: %w", err)
+		return sdk.UploadResult{}, fmt.Errorf("create upload target: %w", err)
 	}
-	defer out.Close()
+	path := out.Name()
+	committed := false
+	defer func() {
+		_ = out.Close()
+		if !committed {
+			_ = os.Remove(path)
+		}
+	}()
 
 	written, err := io.Copy(out, body)
 	if err != nil {
@@ -80,6 +83,11 @@ func (p *Provider) UploadArtifact(ctx context.Context, artifact sdk.ArtifactInfo
 	}); err != nil {
 		return sdk.UploadResult{}, err
 	}
+	if err := out.Close(); err != nil {
+		return sdk.UploadResult{}, fmt.Errorf("close upload target: %w", err)
+	}
+	p.uploads.Store(path, artifact.ProviderConfigName)
+	committed = true
 	p.log.Info("artifact uploaded", slog.String("path", path), slog.Int64("bytes", written))
 	return sdk.UploadResult{
 		ProviderRef: path,
@@ -90,6 +98,9 @@ func (p *Provider) UploadArtifact(ctx context.Context, artifact sdk.ArtifactInfo
 func (p *Provider) RegisterImage(_ context.Context, input sdk.RegisterInput) (sdk.ImageRef, error) {
 	if input.ProviderRef == "" {
 		return sdk.ImageRef{}, fmt.Errorf("provider ref is required")
+	}
+	if owner, ok := p.uploads.Load(input.ProviderRef); !ok || owner != input.ProviderConfigName {
+		return sdk.ImageRef{}, fmt.Errorf("artifact is not owned by this provider config")
 	}
 	name := input.ImageName
 	if name == "" {
@@ -107,12 +118,20 @@ func (p *Provider) DeleteArtifact(_ context.Context, input sdk.DeleteInput) (boo
 	if input.ProviderRef == "" {
 		return false, "no provider ref supplied", nil
 	}
+	owner, ok := p.uploads.Load(input.ProviderRef)
+	if !ok {
+		return false, "artifact is not tracked or already deleted", nil
+	}
+	if owner != input.ProviderConfigName {
+		return false, "", fmt.Errorf("artifact is not owned by this provider config")
+	}
 	if err := os.Remove(input.ProviderRef); err != nil {
 		if os.IsNotExist(err) {
 			return false, "already deleted", nil
 		}
 		return false, "", fmt.Errorf("delete artifact: %w", err)
 	}
+	p.uploads.Delete(input.ProviderRef)
 	return true, "deleted", nil
 }
 
